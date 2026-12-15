@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <syslog.h>
 #include <fcntl.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -25,10 +26,6 @@
 #include "utils.h"
 #include "tc_util.h"
 
-static int act_parse_police(struct action_util *a, int *argc_p,
-			    char ***argv_p, int tca_id, struct nlmsghdr *n);
-static int print_police(struct action_util *a, FILE *f, struct rtattr *tb);
-
 struct action_util police_action_util = {
 	.id = "police",
 	.parse_aopt = act_parse_police,
@@ -37,38 +34,112 @@ struct action_util police_action_util = {
 
 static void usage(void)
 {
-	fprintf(stderr,
-		"Usage: ... police [ rate BPS burst BYTES[/BYTES] ] \n"
-		"		[ pkts_rate RATE pkts_burst PACKETS ] [ mtu BYTES[/BYTES] ]\n"
-		"		[ peakrate BPS ] [ avrate BPS ] [ overhead BYTES ]\n"
-		"		[ linklayer TYPE ] [ CONTROL ]\n"
-		"Where: CONTROL := conform-exceed <EXCEEDACT>[/NOTEXCEEDACT]\n"
-		"		  Define how to handle packets which exceed (<EXCEEDACT>)\n"
-		"		  or conform (<NOTEXCEEDACT>) the configured bandwidth limit.\n"
-		"       EXCEEDACT/NOTEXCEEDACT := { pipe | ok | reclassify | drop | continue |\n"
-		"				   goto chain <CHAIN_INDEX> }\n");
+	fprintf(stderr, "Usage: ... police rate BPS burst BYTES[/BYTES] [ mtu BYTES[/BYTES] ]\n");
+	fprintf(stderr, "                [ peakrate BPS ] [ avrate BPS ] [ overhead BYTES ]\n");
+	fprintf(stderr, "                [ linklayer TYPE ] [ ACTIONTERM ]\n");
+
+	fprintf(stderr, "New Syntax ACTIONTERM := conform-exceed <EXCEEDACT>[/NOTEXCEEDACT] \n");
+	fprintf(stderr, "Where: *EXCEEDACT := pipe | ok | reclassify | drop | continue \n");
+	fprintf(stderr, "Where:  pipe is only valid for new syntax \n");
 	exit(-1);
 }
 
-static int act_parse_police(struct action_util *a, int *argc_p, char ***argv_p,
-			    int tca_id, struct nlmsghdr *n)
+static void explain1(char *arg)
+{
+	fprintf(stderr, "Illegal \"%s\"\n", arg);
+}
+
+static const char *police_action_n2a(int action, char *buf, int len)
+{
+	switch (action) {
+	case -1:
+		return "continue";
+		break;
+	case TC_POLICE_OK:
+		return "pass";
+		break;
+	case TC_POLICE_SHOT:
+		return "drop";
+		break;
+	case TC_POLICE_RECLASSIFY:
+		return "reclassify";
+	case TC_POLICE_PIPE:
+		return "pipe";
+	default:
+		snprintf(buf, len, "%d", action);
+		return buf;
+	}
+}
+
+static int police_action_a2n(const char *arg, int *result)
+{
+	int res;
+
+	if (matches(arg, "continue") == 0)
+		res = -1;
+	else if (matches(arg, "drop") == 0)
+		res = TC_POLICE_SHOT;
+	else if (matches(arg, "shot") == 0)
+		res = TC_POLICE_SHOT;
+	else if (matches(arg, "pass") == 0)
+		res = TC_POLICE_OK;
+	else if (strcmp(arg, "ok") == 0)
+		res = TC_POLICE_OK;
+	else if (matches(arg, "reclassify") == 0)
+		res = TC_POLICE_RECLASSIFY;
+	else if (matches(arg, "pipe") == 0)
+		res = TC_POLICE_PIPE;
+	else {
+		char dummy;
+		if (sscanf(arg, "%d%c", &res, &dummy) != 1)
+			return -1;
+	}
+	*result = res;
+	return 0;
+}
+
+
+static int get_police_result(int *action, int *result, char *arg)
+{
+	char *p = strchr(arg, '/');
+
+	if (p)
+		*p = 0;
+
+	if (police_action_a2n(arg, action)) {
+		if (p)
+			*p = '/';
+		return -1;
+	}
+
+	if (p) {
+		*p = '/';
+		if (police_action_a2n(p+1, result))
+			return -1;
+	}
+	return 0;
+}
+
+
+int act_parse_police(struct action_util *a,int *argc_p, char ***argv_p, int tca_id, struct nlmsghdr *n)
 {
 	int argc = *argc_p;
 	char **argv = *argv_p;
 	int res = -1;
-	int ok = 0;
-	struct tc_police p = { .action = TC_POLICE_RECLASSIFY };
+	int ok=0;
+	struct tc_police p;
 	__u32 rtab[256];
 	__u32 ptab[256];
 	__u32 avrate = 0;
 	int presult = 0;
-	unsigned buffer = 0, mtu = 0, mpu = 0;
-	unsigned short overhead = 0;
+	unsigned buffer=0, mtu=0, mpu=0;
+	unsigned short overhead=0;
 	unsigned int linklayer = LINKLAYER_ETHERNET; /* Assume ethernet */
-	int Rcell_log =  -1, Pcell_log = -1;
+	int Rcell_log=-1, Pcell_log = -1;
 	struct rtattr *tail;
-	__u64 rate64 = 0, prate64 = 0;
-	__u64 pps64 = 0, ppsburst64 = 0;
+
+	memset(&p, 0, sizeof(p));
+	p.action = TC_POLICE_RECLASSIFY;
 
 	if (a) /* new way of doing things */
 		NEXT_ARG();
@@ -80,182 +151,159 @@ static int act_parse_police(struct action_util *a, int *argc_p, char ***argv_p,
 
 		if (matches(*argv, "index") == 0) {
 			NEXT_ARG();
-			if (get_u32(&p.index, *argv, 10))
-				invarg("index", *argv);
+			if (get_u32(&p.index, *argv, 10)) {
+				fprintf(stderr, "Illegal \"index\"\n");
+				return -1;
+			}
 		} else if (matches(*argv, "burst") == 0 ||
 			strcmp(*argv, "buffer") == 0 ||
 			strcmp(*argv, "maxburst") == 0) {
 			NEXT_ARG();
-			if (buffer)
-				duparg("buffer/burst", *argv);
-			if (get_size_and_cell(&buffer, &Rcell_log, *argv) < 0)
-				invarg("buffer", *argv);
+			if (buffer) {
+				fprintf(stderr, "Double \"buffer/burst\" spec\n");
+				return -1;
+			}
+			if (get_size_and_cell(&buffer, &Rcell_log, *argv) < 0) {
+				explain1("buffer");
+				return -1;
+			}
 		} else if (strcmp(*argv, "mtu") == 0 ||
 			   strcmp(*argv, "minburst") == 0) {
 			NEXT_ARG();
-			if (mtu)
-				duparg("mtu/minburst", *argv);
-			if (get_size_and_cell(&mtu, &Pcell_log, *argv) < 0)
-				invarg("mtu", *argv);
+			if (mtu) {
+				fprintf(stderr, "Double \"mtu/minburst\" spec\n");
+				return -1;
+			}
+			if (get_size_and_cell(&mtu, &Pcell_log, *argv) < 0) {
+				explain1("mtu");
+				return -1;
+			}
 		} else if (strcmp(*argv, "mpu") == 0) {
 			NEXT_ARG();
-			if (mpu)
-				duparg("mpu", *argv);
-			if (get_size(&mpu, *argv))
-				invarg("mpu", *argv);
+			if (mpu) {
+				fprintf(stderr, "Double \"mpu\" spec\n");
+				return -1;
+			}
+			if (get_size(&mpu, *argv)) {
+				explain1("mpu");
+				return -1;
+			}
 		} else if (strcmp(*argv, "rate") == 0) {
 			NEXT_ARG();
-			if (rate64)
-				duparg("rate", *argv);
-			if (get_rate64(&rate64, *argv))
-				invarg("rate", *argv);
+			if (p.rate.rate) {
+				fprintf(stderr, "Double \"rate\" spec\n");
+				return -1;
+			}
+			if (get_rate(&p.rate.rate, *argv)) {
+				explain1("rate");
+				return -1;
+			}
 		} else if (strcmp(*argv, "avrate") == 0) {
 			NEXT_ARG();
-			if (avrate)
-				duparg("avrate", *argv);
-			if (get_rate(&avrate, *argv))
-				invarg("avrate", *argv);
+			if (avrate) {
+				fprintf(stderr, "Double \"avrate\" spec\n");
+				return -1;
+			}
+			if (get_rate(&avrate, *argv)) {
+				explain1("avrate");
+				return -1;
+			}
 		} else if (matches(*argv, "peakrate") == 0) {
 			NEXT_ARG();
-			if (prate64)
-				duparg("peakrate", *argv);
-			if (get_rate64(&prate64, *argv))
-				invarg("peakrate", *argv);
-		} else if (matches(*argv, "reclassify") == 0 ||
-			   matches(*argv, "drop") == 0 ||
-			   matches(*argv, "shot") == 0 ||
-			   matches(*argv, "continue") == 0 ||
-			   matches(*argv, "pass") == 0 ||
-			   matches(*argv, "ok") == 0 ||
-			   matches(*argv, "pipe") == 0 ||
-			   matches(*argv, "goto") == 0) {
-			if (!parse_action_control(&argc, &argv, &p.action, false))
-				goto action_ctrl_ok;
-			return -1;
+			if (p.peakrate.rate) {
+				fprintf(stderr, "Double \"peakrate\" spec\n");
+				return -1;
+			}
+			if (get_rate(&p.peakrate.rate, *argv)) {
+				explain1("peakrate");
+				return -1;
+			}
+		} else if (matches(*argv, "reclassify") == 0) {
+			p.action = TC_POLICE_RECLASSIFY;
+		} else if (matches(*argv, "drop") == 0 ||
+			   matches(*argv, "shot") == 0) {
+			p.action = TC_POLICE_SHOT;
+		} else if (matches(*argv, "continue") == 0) {
+			p.action = TC_POLICE_UNSPEC;
+		} else if (matches(*argv, "pass") == 0) {
+			p.action = TC_POLICE_OK;
+		} else if (matches(*argv, "pipe") == 0) {
+			p.action = TC_POLICE_PIPE;
 		} else if (strcmp(*argv, "conform-exceed") == 0) {
 			NEXT_ARG();
-			if (!parse_action_control_slash(&argc, &argv, &p.action,
-							&presult, true))
-				goto action_ctrl_ok;
-			return -1;
+			if (get_police_result(&p.action, &presult, *argv)) {
+				fprintf(stderr, "Illegal \"action\"\n");
+				return -1;
+			}
 		} else if (matches(*argv, "overhead") == 0) {
 			NEXT_ARG();
-			if (get_u16(&overhead, *argv, 10))
-				invarg("overhead", *argv);
+			if (get_u16(&overhead, *argv, 10)) {
+				explain1("overhead"); return -1;
+			}
 		} else if (matches(*argv, "linklayer") == 0) {
 			NEXT_ARG();
-			if (get_linklayer(&linklayer, *argv))
-				invarg("linklayer", *argv);
-		} else if (matches(*argv, "pkts_rate") == 0) {
-			NEXT_ARG();
-			if (pps64)
-				duparg("pkts_rate", *argv);
-			if (get_u64(&pps64, *argv, 10))
-				invarg("pkts_rate", *argv);
-		} else if (matches(*argv, "pkts_burst") == 0) {
-			NEXT_ARG();
-			if (ppsburst64)
-				duparg("pkts_burst", *argv);
-			if (get_u64(&ppsburst64, *argv, 10))
-				invarg("pkts_burst", *argv);
+			if (get_linklayer(&linklayer, *argv)) {
+				explain1("linklayer"); return -1;
+			}
 		} else if (strcmp(*argv, "help") == 0) {
 			usage();
 		} else {
 			break;
 		}
-		NEXT_ARG_FWD();
-action_ctrl_ok:
 		ok++;
+		argc--; argv++;
 	}
 
 	if (!ok)
 		return -1;
 
-	if (rate64 && avrate)
-		return -1;
-
-	/* Must at least do late binding, use TB or ewma policing */
-	if (!rate64 && !avrate && !p.index && !mtu && !pps64) {
-		fprintf(stderr, "'rate' or 'avrate' or 'mtu' or 'pkts_rate' MUST be specified.\n");
+	if (p.rate.rate && !buffer) {
+		fprintf(stderr, "\"burst\" requires \"rate\".\n");
 		return -1;
 	}
-
-	/* When the TB policer is used, burst is required */
-	if (rate64 && !buffer && !avrate) {
-		fprintf(stderr, "'burst' requires 'rate'.\n");
-		return -1;
-	}
-
-	/* When the packets TB policer is used, pkts_burst is required */
-	if (pps64 && !ppsburst64) {
-		fprintf(stderr, "'pkts_burst' requires 'pkts_rate'.\n");
-		return -1;
-	}
-
-	/* forbid rate and pkts_rate in same action */
-	if (pps64 && rate64) {
-		fprintf(stderr, "'rate' and 'pkts_rate' are not allowed in same action.\n");
-		return -1;
-	}
-
-	if (prate64) {
-		if (!rate64) {
-			fprintf(stderr, "'peakrate' requires 'rate'.\n");
+	if (p.peakrate.rate) {
+		if (!p.rate.rate) {
+			fprintf(stderr, "\"peakrate\" requires \"rate\".\n");
 			return -1;
 		}
 		if (!mtu) {
-			fprintf(stderr, "'mtu' is required, if 'peakrate' is requested.\n");
+			fprintf(stderr, "\"mtu\" is required, if \"peakrate\" is requested.\n");
 			return -1;
 		}
 	}
 
-	if (rate64) {
-		p.rate.rate = (rate64 >= (1ULL << 32)) ? ~0U : rate64;
+	if (p.rate.rate) {
 		p.rate.mpu = mpu;
 		p.rate.overhead = overhead;
-		if (tc_calc_rtable_64(&p.rate, rtab, Rcell_log, mtu,
-				   linklayer, rate64) < 0) {
-			fprintf(stderr, "POLICE: failed to calculate rate table.\n");
+		if (tc_calc_rtable(&p.rate, rtab, Rcell_log, mtu, linklayer) < 0) {
+			fprintf(stderr, "TBF: failed to calculate rate table.\n");
 			return -1;
 		}
-		p.burst = tc_calc_xmittime(rate64, buffer);
+		p.burst = tc_calc_xmittime(p.rate.rate, buffer);
 	}
 	p.mtu = mtu;
-	if (prate64) {
-		p.peakrate.rate = (prate64 >= (1ULL << 32)) ? ~0U : prate64;
+	if (p.peakrate.rate) {
 		p.peakrate.mpu = mpu;
 		p.peakrate.overhead = overhead;
-		if (tc_calc_rtable_64(&p.peakrate, ptab, Pcell_log, mtu,
-				   linklayer, prate64) < 0) {
+		if (tc_calc_rtable(&p.peakrate, ptab, Pcell_log, mtu, linklayer) < 0) {
 			fprintf(stderr, "POLICE: failed to calculate peak rate table.\n");
 			return -1;
 		}
 	}
 
-	tail = addattr_nest(n, MAX_MSG, tca_id);
+	tail = NLMSG_TAIL(n);
+	addattr_l(n, MAX_MSG, tca_id, NULL, 0);
 	addattr_l(n, MAX_MSG, TCA_POLICE_TBF, &p, sizeof(p));
-	if (rate64) {
+	if (p.rate.rate)
 		addattr_l(n, MAX_MSG, TCA_POLICE_RATE, rtab, 1024);
-		if (rate64 >= (1ULL << 32))
-			addattr64(n, MAX_MSG, TCA_POLICE_RATE64, rate64);
-	}
-	if (prate64) {
-		addattr_l(n, MAX_MSG, TCA_POLICE_PEAKRATE, ptab, 1024);
-		if (prate64 >= (1ULL << 32))
-			addattr64(n, MAX_MSG, TCA_POLICE_PEAKRATE64, prate64);
-	}
+	if (p.peakrate.rate)
+                addattr_l(n, MAX_MSG, TCA_POLICE_PEAKRATE, ptab, 1024);
 	if (avrate)
 		addattr32(n, MAX_MSG, TCA_POLICE_AVRATE, avrate);
 	if (presult)
 		addattr32(n, MAX_MSG, TCA_POLICE_RESULT, presult);
 
-	if (pps64) {
-		addattr64(n, MAX_MSG, TCA_POLICE_PKTRATE64, pps64);
-		ppsburst64 = tc_calc_xmittime(pps64, ppsburst64);
-		addattr64(n, MAX_MSG, TCA_POLICE_PKTBURST64, ppsburst64);
-	}
-
-	addattr_nest_end(n, tail);
+	tail->rta_len = (void *) NLMSG_TAIL(n) - (void *) tail;
 	res = 0;
 
 	*argc_p = argc;
@@ -265,106 +313,62 @@ action_ctrl_ok:
 
 int parse_police(int *argc_p, char ***argv_p, int tca_id, struct nlmsghdr *n)
 {
-	return act_parse_police(NULL, argc_p, argv_p, tca_id, n);
+	return act_parse_police(NULL,argc_p,argv_p,tca_id,n);
 }
 
-static int print_police(struct action_util *a, FILE *f, struct rtattr *arg)
+int
+print_police(struct action_util *a, FILE *f, struct rtattr *arg)
 {
+	SPRINT_BUF(b1);
 	SPRINT_BUF(b2);
 	struct tc_police *p;
 	struct rtattr *tb[TCA_POLICE_MAX+1];
-	unsigned int buffer;
+	unsigned buffer;
 	unsigned int linklayer;
-	__u64 rate64, prate64;
-	__u64 pps64, ppsburst64;
 
-	print_string(PRINT_JSON, "kind", "%s", "police");
 	if (arg == NULL)
 		return 0;
 
 	parse_rtattr_nested(tb, TCA_POLICE_MAX, arg);
 
 	if (tb[TCA_POLICE_TBF] == NULL) {
-		fprintf(stderr, "[NULL police tbf]");
-		return -1;
+		fprintf(f, "[NULL police tbf]");
+		return 0;
 	}
 #ifndef STOOPID_8BYTE
 	if (RTA_PAYLOAD(tb[TCA_POLICE_TBF])  < sizeof(*p)) {
-		fprintf(stderr, "[truncated police tbf]");
+		fprintf(f, "[truncated police tbf]");
 		return -1;
 	}
 #endif
 	p = RTA_DATA(tb[TCA_POLICE_TBF]);
 
-	rate64 = p->rate.rate;
-	if (tb[TCA_POLICE_RATE64] &&
-	    RTA_PAYLOAD(tb[TCA_POLICE_RATE64]) >= sizeof(rate64))
-		rate64 = rta_getattr_u64(tb[TCA_POLICE_RATE64]);
-
-	print_hex(PRINT_FP, NULL, " police 0x%x ", p->index);
-	print_uint(PRINT_JSON, "index", NULL, p->index);
-	tc_print_rate(PRINT_FP, NULL, "rate %s ", rate64);
-	buffer = tc_calc_xmitsize(rate64, p->burst);
-	print_size(PRINT_FP, NULL, "burst %s ", buffer);
-	print_size(PRINT_FP, NULL, "mtu %s ", p->mtu);
+	fprintf(f, " police 0x%x ", p->index);
+	fprintf(f, "rate %s ", sprint_rate(p->rate.rate, b1));
+	buffer = tc_calc_xmitsize(p->rate.rate, p->burst);
+	fprintf(f, "burst %s ", sprint_size(buffer, b1));
+	fprintf(f, "mtu %s ", sprint_size(p->mtu, b1));
 	if (show_raw)
-		print_hex(PRINT_FP, NULL, "[%08x] ", p->burst);
-
-	prate64 = p->peakrate.rate;
-	if (tb[TCA_POLICE_PEAKRATE64] &&
-	    RTA_PAYLOAD(tb[TCA_POLICE_PEAKRATE64]) >= sizeof(prate64))
-		prate64 = rta_getattr_u64(tb[TCA_POLICE_PEAKRATE64]);
-
-	if (prate64)
-		tc_print_rate(PRINT_FP, NULL, "peakrate %s ", prate64);
-
+		fprintf(f, "[%08x] ", p->burst);
+	if (p->peakrate.rate)
+		fprintf(f, "peakrate %s ", sprint_rate(p->peakrate.rate, b1));
 	if (tb[TCA_POLICE_AVRATE])
-		tc_print_rate(PRINT_FP, NULL, "avrate %s ",
-			      rta_getattr_u32(tb[TCA_POLICE_AVRATE]));
-
-	if ((tb[TCA_POLICE_PKTRATE64] &&
-	     RTA_PAYLOAD(tb[TCA_POLICE_PKTRATE64]) >= sizeof(pps64)) &&
-	     (tb[TCA_POLICE_PKTBURST64] &&
-	      RTA_PAYLOAD(tb[TCA_POLICE_PKTBURST64]) >= sizeof(ppsburst64))) {
-		pps64 = rta_getattr_u64(tb[TCA_POLICE_PKTRATE64]);
-		ppsburst64 = rta_getattr_u64(tb[TCA_POLICE_PKTBURST64]);
-		ppsburst64 = tc_calc_xmitsize(pps64, ppsburst64);
-		print_u64(PRINT_ANY, "pkts_rate", "pkts_rate %llu ", pps64);
-		print_u64(PRINT_ANY, "pkts_burst", "pkts_burst %llu ", ppsburst64);
-	}
-
-	print_action_control(f, "action ", p->action, "");
-
+		fprintf(f, "avrate %s ", sprint_rate(rta_getattr_u32(tb[TCA_POLICE_AVRATE]), b1));
+	fprintf(f, "action %s", police_action_n2a(p->action, b1, sizeof(b1)));
 	if (tb[TCA_POLICE_RESULT]) {
-		__u32 action = rta_getattr_u32(tb[TCA_POLICE_RESULT]);
-
-		print_action_control(f, "/", action, " ");
-	} else {
-		print_string(PRINT_FP, NULL, " ", NULL);
-	}
-
-	print_size(PRINT_ANY, "overhead", "overhead %s ", p->rate.overhead);
+		fprintf(f, "/%s ", police_action_n2a(*(int*)RTA_DATA(tb[TCA_POLICE_RESULT]), b1, sizeof(b1)));
+	} else
+		fprintf(f, " ");
+	fprintf(f, "overhead %ub ", p->rate.overhead);
 	linklayer = (p->rate.linklayer & TC_LINKLAYER_MASK);
 	if (linklayer > TC_LINKLAYER_ETHERNET || show_details)
-		print_string(PRINT_ANY, "linklayer", "linklayer %s ",
-			     sprint_linklayer(linklayer, b2));
-	print_nl();
-	print_int(PRINT_ANY, "ref", "\tref %d ", p->refcnt);
-	print_int(PRINT_ANY, "bind", "bind %d ", p->bindcnt);
-	if (show_stats) {
-		if (tb[TCA_POLICE_TM]) {
-			struct tcf_t *tm = RTA_DATA(tb[TCA_POLICE_TM]);
-
-			print_tm(f, tm);
-		}
-	}
-	print_nl();
-
+		fprintf(f, "linklayer %s ", sprint_linklayer(linklayer, b2));
+	fprintf(f, "\nref %d bind %d\n",p->refcnt, p->bindcnt);
 
 	return 0;
 }
 
-int tc_print_police(FILE *f, struct rtattr *arg)
-{
-	return print_police(&police_action_util, f, arg);
+int
+tc_print_police(FILE *f, struct rtattr *arg) {
+	return print_police(&police_action_util,f,arg);
 }

@@ -1,6 +1,6 @@
 #!/bin/sh
 
-. lib/generic.sh
+source lib/generic.sh
 
 ts_log "[Testing add/del virtual links]"
 
