@@ -1,7 +1,7 @@
-#!/bin/sh
+#!/bin/bash
 # vim: ft=sh
 
-. lib/generic.sh
+source lib/generic.sh
 
 ts_qdisc_available "dsmark"
 if [ $? -eq 0 ]; then
