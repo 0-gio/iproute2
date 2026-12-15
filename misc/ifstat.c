@@ -29,8 +29,7 @@
 #include <getopt.h>
 
 #include <libnetlink.h>
-#include <linux/if.h>
-#include <linux/if_link.h>
+#include <linux/netdevice.h>
 
 #include <SNAPSHOT.h>
 
@@ -49,7 +48,7 @@ int npatterns;
 char info_source[128];
 int source_mismatch;
 
-#define MAXS (sizeof(struct rtnl_link_stats)/sizeof(__u32))
+#define MAXS (sizeof(struct net_device_stats)/sizeof(unsigned long))
 
 struct ifstat_ent
 {
@@ -58,7 +57,7 @@ struct ifstat_ent
 	int			ifindex;
 	unsigned long long	val[MAXS];
 	double			rate[MAXS];
-	__u32			ival[MAXS];
+	unsigned long		ival[MAXS];
 };
 
 struct ifstat_ent *kern_db;
@@ -78,7 +77,7 @@ static int match(const char *id)
 	return 0;
 }
 
-static int get_nlmsg(const struct sockaddr_nl *who,
+static int get_nlmsg(const struct sockaddr_nl *who, 
 		     struct nlmsghdr *m, void *arg)
 {
 	struct ifinfomsg *ifi = NLMSG_DATA(m);
@@ -115,7 +114,7 @@ static int get_nlmsg(const struct sockaddr_nl *who,
 	return 0;
 }
 
-static void load_info(void)
+void load_info(void)
 {
 	struct ifstat_ent *db, *n;
 	struct rtnl_handle rth;
@@ -128,7 +127,7 @@ static void load_info(void)
 		exit(1);
 	}
 
-	if (rtnl_dump_filter(&rth, get_nlmsg, NULL) < 0) {
+	if (rtnl_dump_filter(&rth, get_nlmsg, NULL, NULL, NULL) < 0) {
 		fprintf(stderr, "Dump terminated\n");
 		exit(1);
 	}
@@ -146,7 +145,7 @@ static void load_info(void)
 	}
 }
 
-static void load_raw_table(FILE *fp)
+void load_raw_table(FILE *fp)
 {
 	char buf[4096];
 	struct ifstat_ent *db = NULL;
@@ -187,7 +186,7 @@ static void load_raw_table(FILE *fp)
 			*next++ = 0;
 			if (sscanf(p, "%llu", n->val+i) != 1)
 				abort();
-			n->ival[i] = (__u32)n->val[i];
+			n->ival[i] = (unsigned long)n->val[i];
 			p = next;
 			if (!(next = strchr(p, ' ')))
 				abort();
@@ -209,7 +208,7 @@ static void load_raw_table(FILE *fp)
 	}
 }
 
-static void dump_raw_db(FILE *fp, int to_hist)
+void dump_raw_db(FILE *fp, int to_hist)
 {
 	struct ifstat_ent *n, *h;
 	h = hist_db;
@@ -244,8 +243,7 @@ static const unsigned long long giga = 1000000000ull;
 static const unsigned long long mega = 1000000;
 static const unsigned long long kilo = 1000;
 
-static void format_rate(FILE *fp, unsigned long long *vals,
-			double *rates, int i)
+void format_rate(FILE *fp, unsigned long long *vals, double *rates, int i)
 {
 	char temp[64];
 	if (vals[i] > giga)
@@ -265,7 +263,7 @@ static void format_rate(FILE *fp, unsigned long long *vals,
 		fprintf(fp, "%-6u ", (unsigned)rates[i]);
 }
 
-static void format_pair(FILE *fp, unsigned long long *vals, int i, int k)
+void format_pair(FILE *fp, unsigned long long *vals, int i, int k)
 {
 	char temp[64];
 	if (vals[i] > giga)
@@ -285,7 +283,7 @@ static void format_pair(FILE *fp, unsigned long long *vals, int i, int k)
 		fprintf(fp, "%-6u ", (unsigned)vals[k]);
 }
 
-static void print_head(FILE *fp)
+void print_head(FILE *fp)
 {
 	fprintf(fp, "#%s\n", info_source);
 	fprintf(fp, "%-15s ", "Interface");
@@ -328,8 +326,7 @@ static void print_head(FILE *fp)
 	}
 }
 
-static void print_one_if(FILE *fp, struct ifstat_ent *n,
-			 unsigned long long *vals)
+void print_one_if(FILE *fp, struct ifstat_ent *n, unsigned long long *vals)
 {
 	int i;
 	fprintf(fp, "%-15s ", n->name);
@@ -376,9 +373,10 @@ static void print_one_if(FILE *fp, struct ifstat_ent *n,
 }
 
 
-static void dump_kern_db(FILE *fp)
+void dump_kern_db(FILE *fp)
 {
-	struct ifstat_ent *n;
+	struct ifstat_ent *n, *h;
+	h = hist_db;
 
 	print_head(fp);
 
@@ -390,7 +388,7 @@ static void dump_kern_db(FILE *fp)
 }
 
 
-static void dump_incr_db(FILE *fp)
+void dump_incr_db(FILE *fp)
 {
 	struct ifstat_ent *n, *h;
 	h = hist_db;
@@ -421,11 +419,11 @@ static void dump_incr_db(FILE *fp)
 
 static int children;
 
-static void sigchild(int signo)
+void sigchild(int signo)
 {
 }
 
-static void update_db(int interval)
+void update_db(int interval)
 {
 	struct ifstat_ent *n, *h;
 
@@ -444,11 +442,11 @@ static void update_db(int interval)
 				int i;
 				for (i = 0; i < MAXS; i++) {
 					if ((long)(h1->ival[i] - n->ival[i]) < 0) {
-						memset(n->ival, 0, sizeof(n->ival));
+						memset(n->ival, 0, sizeof(n->ival)); 
 						break;
 					}
 				}
-				for (i = 0; i < MAXS; i++) {
+				for (i = 0; i < MAXS; i++) { 
 					double sample;
 					unsigned long incr = h1->ival[i] - n->ival[i];
 					n->val[i] += incr;
@@ -484,7 +482,7 @@ static void update_db(int interval)
 #define T_DIFF(a,b) (((a).tv_sec-(b).tv_sec)*1000 + ((a).tv_usec-(b).tv_usec)/1000)
 
 
-static void server_loop(int fd)
+void server_loop(int fd)
 {
 	struct timeval snaptime = { 0 };
 	struct pollfd p;
@@ -536,7 +534,7 @@ static void server_loop(int fd)
 	}
 }
 
-static int verify_forging(int fd)
+int verify_forging(int fd)
 {
 	struct ucred cred;
 	socklen_t olen = sizeof(cred);
@@ -564,6 +562,8 @@ static void usage(void)
 "   -s, --noupdate	don;t update history\n"
 "   -t, --interval=SECS	report average over the last SECS\n"
 "   -V, --version	output version information\n"
+"   -z, --zeros		show entries with zero activity\n"
+"   -e, --errors	show errors\n"
 "   -z, --zeros		show entries with zero activity\n");
 
 	exit(-1);
@@ -579,6 +579,8 @@ static const struct option longopts[] = {
 	{ "noupdate", 0, 0, 's' },
 	{ "interval", 1, 0, 't' },
 	{ "version", 0, 0, 'V' },
+	{ "zeros", 0, 0, 'z' },
+	{ "errors", 0, 0, 'e' },
 	{ "zeros", 0, 0, 'z' },
 	{ 0 }
 };
@@ -661,10 +663,10 @@ int main(int argc, char *argv[])
 			perror("ifstat: listen");
 			exit(-1);
 		}
-		if (daemon(0, 0)) {
-			perror("ifstat: daemon");
-			exit(-1);
-		}
+		if (fork())
+			exit(0);
+		chdir("/");
+		close(0); close(1); close(2); setsid();
 		signal(SIGPIPE, SIG_IGN);
 		signal(SIGCHLD, sigchild);
 		server_loop(fd);
@@ -675,11 +677,9 @@ int main(int argc, char *argv[])
 	npatterns = argc;
 
 	if (getenv("IFSTAT_HISTORY"))
-		snprintf(hist_name, sizeof(hist_name),
-			 "%s", getenv("IFSTAT_HISTORY"));
+		snprintf(hist_name, sizeof(hist_name), getenv("IFSTAT_HISTORY"));
 	else
-		snprintf(hist_name, sizeof(hist_name),
-			 "%s/.ifstat.u%d", P_tmpdir, getuid());
+		sprintf(hist_name, "%s/.ifstat.u%d", P_tmpdir, getuid());
 
 	if (reset_history)
 		unlink(hist_name);
@@ -710,7 +710,7 @@ int main(int argc, char *argv[])
 		}
 		if (!ignore_history) {
 			FILE *tfp;
-			long uptime = -1;
+			long uptime;
 			if ((tfp = fopen("/proc/uptime", "r")) != NULL) {
 				if (fscanf(tfp, "%ld", &uptime) != 1)
 					uptime = -1;

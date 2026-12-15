@@ -43,7 +43,7 @@ int npatterns;
 char info_source[128];
 int source_mismatch;
 
-static int generic_proc_open(const char *env, char *name)
+int generic_proc_open(char *env, char *name)
 {
 	char store[128];
 	char *p = getenv(env);
@@ -52,20 +52,20 @@ static int generic_proc_open(const char *env, char *name)
 		snprintf(store, sizeof(store)-1, "%s/%s", p, name);
 		p = store;
 	}
-	return open(p, O_RDONLY);
+	return open(store, O_RDONLY);
 }
 
-static int net_netstat_open(void)
+int net_netstat_open(void)
 {
 	return generic_proc_open("PROC_NET_NETSTAT", "net/netstat");
 }
 
-static int net_snmp_open(void)
+int net_snmp_open(void)
 {
 	return generic_proc_open("PROC_NET_SNMP", "net/snmp");
 }
 
-static int net_snmp6_open(void)
+int net_snmp6_open(void)
 {
 	return generic_proc_open("PROC_NET_SNMP6", "net/snmp6");
 }
@@ -82,13 +82,13 @@ struct nstat_ent
 struct nstat_ent *kern_db;
 struct nstat_ent *hist_db;
 
-static const char *useless_numbers[] = {
-	"IpForwarding", "IpDefaultTTL",
-	"TcpRtoAlgorithm", "TcpRtoMin", "TcpRtoMax",
-	"TcpMaxConn", "TcpCurrEstab"
+char *useless_numbers[] = {
+"IpForwarding", "IpDefaultTTL",
+"TcpRtoAlgorithm", "TcpRtoMin", "TcpRtoMax",
+"TcpMaxConn", "TcpCurrEstab"
 };
 
-static int useless_number(const char *id)
+int useless_number(char *id)
 {
 	int i;
 	for (i=0; i<sizeof(useless_numbers)/sizeof(*useless_numbers); i++)
@@ -97,7 +97,7 @@ static int useless_number(const char *id)
 	return 0;
 }
 
-static int match(const char *id)
+int match(char *id)
 {
 	int i;
 
@@ -111,7 +111,7 @@ static int match(const char *id)
 	return 0;
 }
 
-static void load_good_table(FILE *fp)
+void load_good_table(FILE *fp)
 {
 	char buf[4096];
 	struct nstat_ent *db = NULL;
@@ -157,7 +157,7 @@ static void load_good_table(FILE *fp)
 }
 
 
-static void load_ugly_table(FILE *fp)
+void load_ugly_table(FILE *fp)
 {
 	char buf[4096];
 	struct nstat_ent *db = NULL;
@@ -228,7 +228,7 @@ static void load_ugly_table(FILE *fp)
 	}
 }
 
-static void load_snmp(void)
+void load_snmp(void)
 {
 	FILE *fp = fdopen(net_snmp_open(), "r");
 	if (fp) {
@@ -237,7 +237,7 @@ static void load_snmp(void)
 	}
 }
 
-static void load_snmp6(void)
+void load_snmp6(void)
 {
 	FILE *fp = fdopen(net_snmp6_open(), "r");
 	if (fp) {
@@ -246,7 +246,7 @@ static void load_snmp6(void)
 	}
 }
 
-static void load_netstat(void)
+void load_netstat(void)
 {
 	FILE *fp = fdopen(net_netstat_open(), "r");
 	if (fp) {
@@ -255,7 +255,7 @@ static void load_netstat(void)
 	}
 }
 
-static void dump_kern_db(FILE *fp, int to_hist)
+void dump_kern_db(FILE *fp, int to_hist)
 {
 	struct nstat_ent *n, *h;
 	h = hist_db;
@@ -280,7 +280,7 @@ static void dump_kern_db(FILE *fp, int to_hist)
 	}
 }
 
-static void dump_incr_db(FILE *fp)
+void dump_incr_db(FILE *fp)
 {
 	struct nstat_ent *n, *h;
 	h = hist_db;
@@ -311,11 +311,11 @@ static void dump_incr_db(FILE *fp)
 
 static int children;
 
-static void sigchild(int signo)
+void sigchild(int signo)
 {
 }
 
-static void update_db(int interval)
+void update_db(int interval)
 {
 	struct nstat_ent *n, *h;
 
@@ -367,13 +367,13 @@ static void update_db(int interval)
 #define T_DIFF(a,b) (((a).tv_sec-(b).tv_sec)*1000 + ((a).tv_usec-(b).tv_usec)/1000)
 
 
-static void server_loop(int fd)
+void server_loop(int fd)
 {
 	struct timeval snaptime = { 0 };
 	struct pollfd p;
 	p.fd = fd;
 	p.events = p.revents = POLLIN;
-
+	
 	sprintf(info_source, "%d.%lu sampling_interval=%d time_const=%d",
 		getpid(), (unsigned long)random(), scan_interval/1000, time_constant/1000);
 
@@ -419,7 +419,7 @@ static void server_loop(int fd)
 	}
 }
 
-static int verify_forging(int fd)
+int verify_forging(int fd)
 {
 	struct ucred cred;
 	socklen_t olen = sizeof(cred);
@@ -445,7 +445,7 @@ static void usage(void)
 
 int main(int argc, char *argv[])
 {
-	char *hist_name;
+	char hist_name[128];
 	struct sockaddr_un sun;
 	FILE *hist_fp = NULL;
 	int ch;
@@ -513,10 +513,10 @@ int main(int argc, char *argv[])
 			perror("nstat: listen");
 			exit(-1);
 		}
-		if (daemon(0, 0)) {
-			perror("nstat: daemon");
-			exit(-1);
-		}
+		if (fork())
+			exit(0);
+		chdir("/");
+		close(0); close(1); close(2); setsid();
 		signal(SIGPIPE, SIG_IGN);
 		signal(SIGCHLD, sigchild);
 		server_loop(fd);
@@ -526,10 +526,10 @@ int main(int argc, char *argv[])
 	patterns = argv;
 	npatterns = argc;
 
-	if ((hist_name = getenv("NSTAT_HISTORY")) == NULL) {
-		hist_name = malloc(128);
+	if (getenv("NSTAT_HISTORY"))
+		snprintf(hist_name, sizeof(hist_name), getenv("NSTAT_HISTORY"));
+	else
 		sprintf(hist_name, "/tmp/.nstat.u%d", getuid());
-	}
 
 	if (reset_history)
 		unlink(hist_name);
@@ -560,7 +560,7 @@ int main(int argc, char *argv[])
 		}
 		if (!ignore_history) {
 			FILE *tfp;
-			long uptime = -1;
+			long uptime;
 			if ((tfp = fopen("/proc/uptime", "r")) != NULL) {
 				if (fscanf(tfp, "%ld", &uptime) != 1)
 					uptime = -1;
