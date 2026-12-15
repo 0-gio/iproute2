@@ -45,6 +45,8 @@ static void explain(void)
 	fprintf(stderr, "\nNOTE: CLASSID is parsed at hexadecimal input.\n");
 }
 
+#define usage() return(-1)
+
 int get_u32_handle(__u32 *handle, const char *str)
 {
 	__u32 htid=0, hash=0, nodeid=0;
@@ -403,44 +405,6 @@ static int parse_ip6_addr(int *argc_p, char ***argv_p,
 	return res;
 }
 
-static int parse_ip6_class(int *argc_p, char ***argv_p, struct tc_u32_sel *sel)
-{
-	int res = -1;
-	int argc = *argc_p;
-	char **argv = *argv_p;
-	__u32 key;
-	__u32 mask;
-	int off = 0;
-	int offmask = 0;
-
-	if (argc < 2)
-		return -1;
-
-	if (get_u32(&key, *argv, 0))
-		return -1;
-	argc--; argv++;
-
-	if (get_u32(&mask, *argv, 16))
-		return -1;
-	argc--; argv++;
-
-	if (key > 0xFF || mask > 0xFF)
-		return -1;
-
-	key <<= 20;
-	mask <<= 20;
-	key = htonl(key);
-	mask = htonl(mask);
-
-	res = pack_key(sel, key, mask, off, offmask);
-	if (res < 0)
-		return -1;
-
-	*argc_p = argc;
-	*argv_p = argv;
-	return 0;
-}
-
 static int parse_ether_addr(int *argc_p, char ***argv_p,
 			    struct tc_u32_sel *sel, int off)
 {
@@ -449,6 +413,7 @@ static int parse_ether_addr(int *argc_p, char ***argv_p,
 	char **argv = *argv_p;
 	__u8 addr[6];
 	int offmask = 0;
+	__u32 key;
 	int i;
 
 	if (argc < 1)
@@ -469,8 +434,10 @@ static int parse_ether_addr(int *argc_p, char ***argv_p,
 			return -1;
 	}
 
-	for (i = 0; i < 6; i++) {
-		res = pack_key8(sel, addr[i], 0xFF, off + i, offmask);
+	for (i = 0; i < 6; i += 2) {
+		key = *(__u16 *) (addr + i);
+		
+		res = pack_key16(sel, key, 0xFFFF, off + i, offmask);
 		if (res < 0)
 			return -1;
 	}
@@ -557,7 +524,7 @@ static int parse_ip6(int *argc_p, char ***argv_p, struct tc_u32_sel *sel)
 		res = parse_ip6_addr(&argc, &argv, sel, 24);
 	} else if (strcmp(*argv, "priority") == 0) {
 		NEXT_ARG();
-		res = parse_ip6_class(&argc, &argv, sel);
+		res = parse_u8(&argc, &argv, sel, 4, 0);
 	} else if (strcmp(*argv, "protocol") == 0) {
 		NEXT_ARG();
 		res = parse_u8(&argc, &argv, sel, 6, 0);
@@ -860,15 +827,15 @@ static void print_ipv4(FILE *f, const struct tc_u32_key *key)
 	case 20:
 		switch (ntohl(key->mask)) {
 		case 0x0000ffff:
-			fprintf(f, "\n  match dport %u",
+			fprintf(f, "\n  match sport %u",
 				ntohl(key->val) & 0xffff);
 			return;
 		case 0xffff0000:
-			fprintf(f, "\n  match sport %u",
+			fprintf(f, "\n  match dport %u",
 				ntohl(key->val) >> 16);
 			return;
 		case 0xffffffff:
-			fprintf(f, "\n  match dport %u, match sport %u",
+			fprintf(f, "\n  match sport %u, match dport %u",
 				ntohl(key->val) & 0xffff,
 				ntohl(key->val) >> 16);
 

@@ -6,7 +6,7 @@
  *		as published by the Free Software Foundation; either version
  *		2 of the License, or (at your option) any later version.
  *
- * Authors:	Stephen Hemminger <shemminger@linux-foundation.org>
+ * Authors:	Stephen Hemminger <shemminger@osdl.org>
  *
  */
 
@@ -41,6 +41,8 @@ static void explain1(const char *arg)
 {
 	fprintf(stderr, "Illegal \"%s\"\n", arg);
 }
+
+#define usage() return(-1)
 
 /* Upper bound on size of distribution 
  *  really (TCA_BUF_MAX - other headers) / sizeof (__s16)

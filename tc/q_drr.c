@@ -33,10 +33,11 @@ static void explain2(void)
 	fprintf(stderr, "Usage: ... drr quantum SIZE\n");
 }
 
+#define usage() return(-1)
 
 static int drr_parse_opt(struct qdisc_util *qu, int argc, char **argv, struct nlmsghdr *n)
 {
-	while (argc) {
+	while (argc > 0) {
 		if (strcmp(*argv, "help") == 0) {
 			explain();
 			return -1;
@@ -45,6 +46,7 @@ static int drr_parse_opt(struct qdisc_util *qu, int argc, char **argv, struct nl
 			explain();
 			return -1;
 		}
+		argc--; argv++;
 	}
 	return 0;
 }

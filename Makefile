@@ -1,4 +1,4 @@
-DESTDIR=/usr/
+DESTDIR=
 ROOTDIR=$(DESTDIR)
 LIBDIR=/usr/lib/
 SBINDIR=/sbin
@@ -26,17 +26,28 @@ ADDLIB+=dnet_ntop.o dnet_pton.o
 
 #options for ipx
 ADDLIB+=ipx_ntop.o ipx_pton.o
+# add by ZQQ
+KERNEL_INCLUDE = $(KERNELDIR)
+CC = $(TOOLPREFIX)gcc
+AR = $(TOOLPREFIX)ar
+LD = $(TOOLPREFIX)ld
+AS = $(TOOLPREFIX)as
+#RANLIB=$(TOOLPREFIX)ranlib
+#end added by ZQQ
 
-CC = gcc
-HOSTCC = gcc
+HOSTCC = $(TOOLPREFIX)gcc
 CCOPTS = -D_GNU_SOURCE -O2 -Wstrict-prototypes -Wall
 CFLAGS = $(CCOPTS) -I../include $(DEFINES)
 YACCFLAGS = -d -t -v
 
-SUBDIRS=lib ip tc misc netem genl
+LDLIBS += -L../lib -lnetlink -lutil
+
+#changed by ZQQ
+#SUBDIRS=lib ip tc misc netem genl
+SUBDIRS=lib ip
+
 
 LIBNETLINK=../lib/libnetlink.a ../lib/libutil.a
-LDLIBS += $(LIBNETLINK)
 
 all: Config
 	@set -e; \
@@ -60,8 +71,6 @@ install: all
 	install -m 0644 $(shell find etc/iproute2 -maxdepth 1 -type f) $(DESTDIR)$(CONFDIR)
 	install -m 0755 -d $(DESTDIR)$(MANDIR)/man8
 	install -m 0644 $(shell find man/man8 -maxdepth 1 -type f) $(DESTDIR)$(MANDIR)/man8
-	install -m 0755 -d $(DESTDIR)$(MANDIR)/man7
-	install -m 0644 $(shell find man/man7 -maxdepth 1 -type f) $(DESTDIR)$(MANDIR)/man7
 	ln -sf tc-bfifo.8  $(DESTDIR)$(MANDIR)/man8/tc-pfifo.8
 	ln -sf lnstat.8  $(DESTDIR)$(MANDIR)/man8/rtstat.8
 	ln -sf lnstat.8  $(DESTDIR)$(MANDIR)/man8/ctstat.8
@@ -79,9 +88,7 @@ clean:
 	@for i in $(SUBDIRS) doc; \
 	do $(MAKE) $(MFLAGS) -C $$i clean; done
 
-clobber:
-	touch Config
-	$(MAKE) $(MFLAGS) clean
+clobber: clean
 	rm -f Config
 
 distclean: clobber

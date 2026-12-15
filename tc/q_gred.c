@@ -46,12 +46,14 @@ static void explain(void)
 	    "[grio]\n");
 }
 
+#define usage() return(-1)
+
 static int init_gred(struct qdisc_util *qu, int argc, char **argv, 
 		     struct nlmsghdr *n)
 {
 
 	struct rtattr *tail;
-	struct tc_gred_sopt opt = { 0 };
+	struct tc_gred_sopt opt;
 	int dps = 0;
 	int def_dp = -1;
 
@@ -83,7 +85,7 @@ static int init_gred(struct qdisc_util *qu, int argc, char **argv,
 				return -1;
 			}
 		} else if (strcmp(*argv, "grio") == 0) {
-			opt.grio = 1;
+			opt.grio=1;
 		} else if (strcmp(*argv, "help") == 0) {
 			explain();
 			return -1;
@@ -100,6 +102,7 @@ static int init_gred(struct qdisc_util *qu, int argc, char **argv,
 		return -1;
 	}
 
+	memset(&opt, 0, sizeof(struct tc_gred_sopt));
 	opt.DPs = dps;
 	opt.def_DP = def_dp;
 
@@ -212,13 +215,16 @@ static int gred_parse_opt(struct qdisc_util *qu, int argc, char **argv, struct n
 		argc--; argv++;
 	}
 
+	if (!ok)
+		return 0;
+
 	if (rate == 0)
 		get_rate(&rate, "10Mbit");
 
 	if (!opt.qth_min || !opt.qth_max || !burst || !opt.limit || !avpkt ||
 	    (opt.DP<0)) {
 		fprintf(stderr, "Required parameter (min, max, burst, limit, "
-		    "avpkt, DP) is missing\n");
+		    "avpket, DP) is missing\n");
 		return -1;
 	}
 
