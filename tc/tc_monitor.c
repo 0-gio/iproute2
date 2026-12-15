@@ -30,19 +30,14 @@ static void usage(void) __attribute__((noreturn));
 
 static void usage(void)
 {
-	fprintf(stderr, "Usage: tc [-timestamp [-tshort] monitor\n");
+	fprintf(stderr, "Usage: tc monitor\n");
 	exit(-1);
 }
 
 
-static int accept_tcmsg(const struct sockaddr_nl *who,
-			struct rtnl_ctrl_data *ctrl,
-			struct nlmsghdr *n, void *arg)
+int accept_tcmsg(const struct sockaddr_nl *who, struct nlmsghdr *n, void *arg)
 {
-	FILE *fp = (FILE *)arg;
-
-	if (timestamp)
-		print_timestamp(fp);
+	FILE *fp = (FILE*)arg;
 
 	if (n->nlmsg_type == RTM_NEWTFILTER || n->nlmsg_type == RTM_DELTFILTER) {
 		print_filter(who, n, arg);
@@ -73,7 +68,7 @@ int do_tcmonitor(int argc, char **argv)
 {
 	struct rtnl_handle rth;
 	char *file = NULL;
-	unsigned int groups = nl_mgrp(RTNLGRP_TC);
+	unsigned groups = RTMGRP_TC;
 
 	while (argc > 0) {
 		if (matches(*argv, "file") == 0) {
@@ -91,17 +86,13 @@ int do_tcmonitor(int argc, char **argv)
 	}
 
 	if (file) {
-		FILE *fp = fopen(file, "r");
-		int ret;
-
+		FILE *fp;
+		fp = fopen(file, "r");
 		if (fp == NULL) {
 			perror("Cannot fopen");
 			exit(-1);
 		}
-
-		ret = rtnl_from_file(fp, accept_tcmsg, stdout);
-		fclose(fp);
-		return ret;
+		return rtnl_from_file(fp, accept_tcmsg, (void*)stdout);
 	}
 
 	if (rtnl_open(&rth, groups) < 0)
@@ -109,7 +100,7 @@ int do_tcmonitor(int argc, char **argv)
 
 	ll_init_map(&rth);
 
-	if (rtnl_listen(&rth, accept_tcmsg, (void *)stdout) < 0) {
+	if (rtnl_listen(&rth, accept_tcmsg, (void*)stdout) < 0) {
 		rtnl_close(&rth);
 		exit(2);
 	}
