@@ -3,7 +3,6 @@ TCOBJ= tc.o tc_qdisc.o tc_class.o tc_filter.o tc_util.o \
 #       m_ematch.o emp_ematch.yacc.o emp_ematch.lex.o
 
 include ../Config
-include ../config.mk
 
 TCMODULES :=
 TCMODULES += q_fifo.o
@@ -12,9 +11,7 @@ TCMODULES += q_sfq.o
 TCMODULES += q_prio.o
 TCMODULES += q_tbf.o
 #TCMODULES += q_cbq.o
-ifeq ($(AVM_LLQ),yes)
 TCMODULES += q_llq.o
-endif
 #TCMODULES += f_rsvp.o
 #TCMODULES += f_u32.o
 #TCMODULES += f_route.o

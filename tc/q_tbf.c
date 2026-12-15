@@ -208,6 +208,17 @@ static int tbf_parse_opt(struct qdisc_util *qu, int argc, char **argv, struct nl
 		return -1;
 	}
 
+	/* 
+	 * Intensive testing has shown that the token bucket filter is not accurate enough.
+	 * There is always about 1% too much data passing the filter,
+	 * which causes problems when the rate is set to the maximal available
+	 * upload speed at a link.
+	 * Lowering the rate by 1% makes the filter work perfectly.
+	 *
+	 * Guido Reismueller <g.reismueller@avm.de>
+ 	 */
+	opt.rate.rate *= 0.99;
+
 	if ((Rcell_log = tc_calc_rtable(opt.rate.rate, rtab, Rcell_log, cell_overhead, packet_overhead, mtu, mpu)) < 0) {
 		fprintf(stderr, "TBF: failed to calculate rate table.\n");
 		return -1;
