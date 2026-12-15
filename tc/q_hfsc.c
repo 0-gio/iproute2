@@ -43,7 +43,7 @@ explain_class(void)
 	fprintf(stderr,
 		"Usage: ... hfsc [ [ rt SC ] [ ls SC ] | [ sc SC ] ] [ ul SC ]\n"
 		"\n"
-		"SC := [ [ m1 BPS ] d SEC ] m2 BPS\n"
+		"SC := [ [ m1 BPS ] [ d SEC ] m2 BPS\n"
 		"\n"
 		" m1 : slope of first segment\n"
 		" d  : x-coordinate of intersection\n"
@@ -57,10 +57,6 @@ explain_class(void)
 		" dmax : maximum delay\n"
 		" rate : rate\n"
 		"\n"
-		"Remarks:\n"
-		" - at least one of 'rt', 'ls' or 'sc' must be specified\n"
-		" - 'ul' can only be specified with 'ls' or 'sc'\n"
-		"\n"
 	);
 }
 
@@ -73,7 +69,9 @@ explain1(char *arg)
 static int
 hfsc_parse_opt(struct qdisc_util *qu, int argc, char **argv, struct nlmsghdr *n)
 {
-	struct tc_hfsc_qopt qopt = {};
+	struct tc_hfsc_qopt qopt;
+
+	memset(&qopt, 0, sizeof(qopt));
 
 	while (argc > 0) {
 		if (matches(*argv, "default") == 0) {
@@ -142,11 +140,16 @@ hfsc_print_xstats(struct qdisc_util *qu, FILE *f, struct rtattr *xstats)
 
 static int
 hfsc_parse_class_opt(struct qdisc_util *qu, int argc, char **argv,
-		     struct nlmsghdr *n)
+                     struct nlmsghdr *n)
 {
-	struct tc_service_curve rsc = {}, fsc = {}, usc = {};
-	int rsc_ok = 0, fsc_ok = 0, usc_ok = 0;
+	struct tc_service_curve rsc, fsc, usc;
+	int rsc_ok, fsc_ok, usc_ok;
 	struct rtattr *tail;
+
+	memset(&rsc, 0, sizeof(rsc));
+	memset(&fsc, 0, sizeof(fsc));
+	memset(&usc, 0, sizeof(usc));
+	rsc_ok = fsc_ok = usc_ok = 0;
 
 	while (argc > 0) {
 		if (matches(*argv, "rt") == 0) {
@@ -196,7 +199,8 @@ hfsc_parse_class_opt(struct qdisc_util *qu, int argc, char **argv,
 		return -1;
 	}
 	if (usc_ok && !fsc_ok) {
-		fprintf(stderr, "HFSC: Upper-limit Service Curve without Link-Share Service Curve\n");
+		fprintf(stderr, "HFSC: Upper-limit Service Curve without "
+		                "Link-Share Service Curve\n");
 		explain_class();
 		return -1;
 	}
@@ -222,7 +226,7 @@ hfsc_print_sc(FILE *f, char *name, struct tc_service_curve *sc)
 
 	fprintf(f, "%s ", name);
 	fprintf(f, "m1 %s ", sprint_rate(sc->m1, b1));
-	fprintf(f, "d %s ", sprint_time(tc_core_ktime2time(sc->d), b1));
+	fprintf(f, "d %s ", sprint_usecs(sc->d, b1));
 	fprintf(f, "m2 %s ", sprint_rate(sc->m2, b1));
 }
 
@@ -256,7 +260,7 @@ hfsc_print_class_opt(struct qdisc_util *qu, FILE *f, struct rtattr *opt)
 			usc = RTA_DATA(tb[TCA_HFSC_USC]);
 	}
 
-
+	
 	if (rsc != NULL && fsc != NULL &&
 	    memcmp(rsc, fsc, sizeof(*rsc)) == 0)
 		hfsc_print_sc(f, "sc", rsc);
@@ -271,7 +275,7 @@ hfsc_print_class_opt(struct qdisc_util *qu, FILE *f, struct rtattr *opt)
 
 	return 0;
 }
-
+ 
 struct qdisc_util hfsc_qdisc_util = {
 	.id		= "hfsc",
 	.parse_qopt	= hfsc_parse_opt,
@@ -299,7 +303,7 @@ hfsc_get_sc1(int *argcp, char ***argvp, struct tc_service_curve *sc)
 
 	if (matches(*argv, "d") == 0) {
 		NEXT_ARG();
-		if (get_time(&d, *argv) < 0) {
+		if (get_usecs(&d, *argv) < 0) {
 			explain1("d");
 			return -1;
 		}
@@ -316,7 +320,7 @@ hfsc_get_sc1(int *argcp, char ***argvp, struct tc_service_curve *sc)
 		return -1;
 
 	sc->m1 = m1;
-	sc->d  = tc_core_time2ktime(d);
+	sc->d  = d;
 	sc->m2 = m2;
 
 	*argvp = argv;
@@ -342,7 +346,7 @@ hfsc_get_sc2(int *argcp, char ***argvp, struct tc_service_curve *sc)
 
 	if (matches(*argv, "dmax") == 0) {
 		NEXT_ARG();
-		if (get_time(&dmax, *argv) < 0) {
+		if (get_usecs(&dmax, *argv) < 0) {
 			explain1("dmax");
 			return -1;
 		}
@@ -363,13 +367,13 @@ hfsc_get_sc2(int *argcp, char ***argvp, struct tc_service_curve *sc)
 		return -1;
 	}
 
-	if (dmax != 0 && ceil(1.0 * umax * TIME_UNITS_PER_SEC / dmax) > rate) {
+	if (dmax != 0 && ceil(umax * 1000000.0 / dmax) > rate) {
 		/*
 		 * concave curve, slope of first segment is umax/dmax,
 		 * intersection is at dmax
 		 */
-		sc->m1 = ceil(1.0 * umax * TIME_UNITS_PER_SEC / dmax); /* in bps */
-		sc->d  = tc_core_time2ktime(dmax);
+		sc->m1 = ceil(umax * 1000000.0 / dmax); /* in bps */
+		sc->d  = dmax;
 		sc->m2 = rate;
 	} else {
 		/*
@@ -377,7 +381,7 @@ hfsc_get_sc2(int *argcp, char ***argvp, struct tc_service_curve *sc)
 		 * is at dmax - umax / rate
 		 */
 		sc->m1 = 0;
-		sc->d  = tc_core_time2ktime(ceil(dmax - umax * TIME_UNITS_PER_SEC / rate));
+		sc->d  = ceil(dmax - umax * 1000000.0 / rate); /* in usec */
 		sc->m2 = rate;
 	}
 
