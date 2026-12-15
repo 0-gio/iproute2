@@ -33,8 +33,6 @@
 #include <linux/if_arp.h>
 #include <linux/if_tunnel.h>
 #include <linux/ip6_tunnel.h>
-/*  by ZQQ, 03Mar2011 */
-//#include <linux/in6.h>
 
 #include "utils.h"
 #include "tunnel.h"
