@@ -1,10 +1,24 @@
 #ifndef __UTILS_H__
 #define __UTILS_H__ 1
 
+#if defined(MUSL_LIBC)
+#include <stdio.h>
+#include <limits.h>
 #include <sys/types.h>
+#include <asm-generic/param.h>
+#define MIN(X,Y) (((X) < (Y)) ? (X) : (Y))
+#define MAX(X,Y) (((X) > (Y)) ? (X) : (Y))
+#endif  // MUSL_LIBC
+
 #include <asm/types.h>
 #include <resolv.h>
 #include <stdlib.h>
+#include <sys/types.h>
+#include <limits.h>
+#include <asm-generic/param.h>
+#include <stdio.h>
+#include <sys/select.h>
+#include <sys/param.h>
 
 #include "libnetlink.h"
 #include "ll_map.h"
@@ -19,7 +33,6 @@ extern int oneline;
 extern int timestamp;
 extern char * _SL_;
 extern int max_flush_loops;
-extern int batch_mode;
 
 #ifndef IPPROTO_ESP
 #define IPPROTO_ESP	50
@@ -87,7 +100,6 @@ extern int get_time_rtt(unsigned *val, const char *arg, int *raw);
 #define get_short get_s16
 extern int get_u64(__u64 *val, const char *arg, int base);
 extern int get_u32(__u32 *val, const char *arg, int base);
-extern int get_s32(__s32 *val, const char *arg, int base);
 extern int get_u16(__u16 *val, const char *arg, int base);
 extern int get_s16(__s16 *val, const char *arg, int base);
 extern int get_u8(__u8 *val, const char *arg, int base);
@@ -151,10 +163,9 @@ int print_timestamp(FILE *fp);
 extern int cmdlineno;
 extern ssize_t getcmdline(char **line, size_t *len, FILE *in);
 extern int makeargs(char *line, char *argv[], int maxargs);
-extern int inet_get_addr(const char *src, __u32 *dst, struct in6_addr *dst6);
 
 struct iplink_req;
 int iplink_parse(int argc, char **argv, struct iplink_req *req,
 		char **name, char **type, char **link, char **dev,
-		int *group, int *index);
+		int *group);
 #endif /* __UTILS_H__ */

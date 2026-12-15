@@ -12,22 +12,19 @@
 
 #include <stdio.h>
 #include <stdlib.h>
-#include <math.h>
 #include <unistd.h>
 #include <syslog.h>
 #include <fcntl.h>
-#include <limits.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <string.h>
 #include <netdb.h>
 #include <arpa/inet.h>
+#include <resolv.h>
 #include <asm/types.h>
 #include <linux/pkt_sched.h>
-#include <linux/param.h>
 #include <time.h>
 #include <sys/time.h>
-#include <errno.h>
 
 
 #include "utils.h"
@@ -39,28 +36,9 @@ int get_integer(int *val, const char *arg, int base)
 
 	if (!arg || !*arg)
 		return -1;
-
 	res = strtol(arg, &ptr, base);
-
-	/* If there were no digits at all, strtol()  stores
-         * the original value of nptr in *endptr (and returns 0).
-	 * In particular, if *nptr is not '\0' but **endptr is '\0' on return,
-	 * the entire string is valid.
-	 */
-	if (!ptr || ptr == arg || *ptr)
+	if (!ptr || ptr == arg || *ptr || res > INT_MAX || res < INT_MIN)
 		return -1;
-
-	/* If an underflow occurs, strtol() returns LONG_MIN.
-	 * If an overflow occurs,  strtol() returns LONG_MAX.
-	 * In both cases, errno is set to ERANGE.
-	 */
-	if ((res == LONG_MAX || res == LONG_MIN) && errno == ERANGE)
-		return -1;
-
-	/* Outside range of int */
-	if (res < INT_MIN || res > INT_MAX)
-		return -1;
-
 	*val = res;
 	return 0;
 }
@@ -107,21 +85,9 @@ int get_unsigned(unsigned *val, const char *arg, int base)
 
 	if (!arg || !*arg)
 		return -1;
-
 	res = strtoul(arg, &ptr, base);
-
-	/* empty string or trailing non-digits */
-	if (!ptr || ptr == arg || *ptr)
+	if (!ptr || ptr == arg || *ptr || res > UINT_MAX)
 		return -1;
-
-	/* overflow */
-	if (res == ULONG_MAX && errno == ERANGE)
-		return -1;
-
-	/* out side range of unsigned */
-	if (res > UINT_MAX)
-		return -1;
-
 	*val = res;
 	return 0;
 }
@@ -139,32 +105,17 @@ int get_time_rtt(unsigned *val, const char *arg, int *raw)
 	unsigned long res;
 	char *p;
 
-	if (strchr(arg, '.') != NULL) {
-		t = strtod(arg, &p);
+	if (strchr(arg,'.') != NULL) {
+		t = strtod(arg,&p);
 		if (t < 0.0)
 			return -1;
-
-		/* extra non-digits */
-		if (!p || p == arg || *p)
-			return -1;
-
-		/* over/underflow */
-		if ((t == HUGE_VALF || t == HUGE_VALL) && errno == ERANGE)
-			return -1;
-	} else {
+	}
+	else {
 		res = strtoul(arg, &p, 0);
-
-		/* empty string or trailing non-digits */
-		if (!p || p == arg || *p)
+		if (res > UINT_MAX)
 			return -1;
-
-		/* overflow */
-		if (res == ULONG_MAX && errno == ERANGE)
-			return -1;
-
 		t = (double)res;
 	}
-
 	if (p == arg)
 		return -1;
 	*raw = 1;
@@ -198,21 +149,9 @@ int get_u64(__u64 *val, const char *arg, int base)
 
 	if (!arg || !*arg)
 		return -1;
-
 	res = strtoull(arg, &ptr, base);
-
-	/* empty string or trailing non-digits */
-	if (!ptr || ptr == arg || *ptr)
-		return -1;
-
-	/* overflow */
-	if (res == ULLONG_MAX && errno == ERANGE)
-		return -1;
-
-	/* in case ULL is 128 bits */
-	if (res > 0xFFFFFFFFFFFFFFFFULL)
-		return -1;
-
+	if (!ptr || ptr == arg || *ptr || res == 0xFFFFFFFFULL)
+ 		return -1;
  	*val = res;
  	return 0;
 }
@@ -225,19 +164,8 @@ int get_u32(__u32 *val, const char *arg, int base)
 	if (!arg || !*arg)
 		return -1;
 	res = strtoul(arg, &ptr, base);
-
-	/* empty string or trailing non-digits */
-	if (!ptr || ptr == arg || *ptr)
+	if (!ptr || ptr == arg || *ptr || res > 0xFFFFFFFFUL)
 		return -1;
-
-	/* overflow */
-	if (res == ULONG_MAX && errno == ERANGE)
-		return -1;
-
-	/* in case UL > 32 bits */
-	if (res > 0xFFFFFFFFUL)
-		return -1;
-
 	*val = res;
 	return 0;
 }
@@ -250,18 +178,8 @@ int get_u16(__u16 *val, const char *arg, int base)
 	if (!arg || !*arg)
 		return -1;
 	res = strtoul(arg, &ptr, base);
-
-	/* empty string or trailing non-digits */
-	if (!ptr || ptr == arg || *ptr)
+	if (!ptr || ptr == arg || *ptr || res > 0xFFFF)
 		return -1;
-
-	/* overflow */
-	if (res == ULONG_MAX && errno == ERANGE)
-		return -1;
-
-	if (res > 0xFFFFUL)
-		return -1;
-
 	*val = res;
 	return 0;
 }
@@ -273,40 +191,9 @@ int get_u8(__u8 *val, const char *arg, int base)
 
 	if (!arg || !*arg)
 		return -1;
-
 	res = strtoul(arg, &ptr, base);
-	/* empty string or trailing non-digits */
-	if (!ptr || ptr == arg || *ptr)
+	if (!ptr || ptr == arg || *ptr || res > 0xFF)
 		return -1;
-
-	/* overflow */
-	if (res == ULONG_MAX && errno == ERANGE)
-		return -1;
-
-	if (res > 0xFFUL)
-		return -1;
-
-	*val = res;
-	return 0;
-}
-
-int get_s32(__s32 *val, const char *arg, int base)
-{
-	long res;
-	char *ptr;
-
-	errno = 0;
-
-	if (!arg || !*arg)
-		return -1;
-	res = strtol(arg, &ptr, base);
-	if (!ptr || ptr == arg || *ptr)
-		return -1;
-	if ((res == LONG_MIN || res == LONG_MAX) && errno == ERANGE)
-		return -1;
-	if (res > INT32_MAX || res < INT32_MIN)
-		return -1;
-
 	*val = res;
 	return 0;
 }
@@ -319,13 +206,8 @@ int get_s16(__s16 *val, const char *arg, int base)
 	if (!arg || !*arg)
 		return -1;
 	res = strtol(arg, &ptr, base);
-	if (!ptr || ptr == arg || *ptr)
+	if (!ptr || ptr == arg || *ptr || res > 0x7FFF || res < -0x8000)
 		return -1;
-	if ((res == LONG_MIN || res == LONG_MAX) && errno == ERANGE)
-		return -1;
-	if (res > 0x7FFF || res < -0x8000)
-		return -1;
-
 	*val = res;
 	return 0;
 }
@@ -338,11 +220,7 @@ int get_s8(__s8 *val, const char *arg, int base)
 	if (!arg || !*arg)
 		return -1;
 	res = strtol(arg, &ptr, base);
-	if (!ptr || ptr == arg || *ptr)
-		return -1;
-	if ((res == LONG_MIN || res == LONG_MAX) && errno == ERANGE)
-		return -1;
-	if (res > 0x7F || res < -0x80)
+	if (!ptr || ptr == arg || *ptr || res > 0x7F || res < -0x80)
 		return -1;
 	*val = res;
 	return 0;
@@ -627,7 +505,6 @@ const char *rt_addr_n2a(int af, int len, const void *addr, char *buf, int buflen
 	case AF_INET:
 	case AF_INET6:
 		return inet_ntop(af, addr, buf, buflen);
-#ifndef IPROUTE2_TINY
 	case AF_IPX:
 		return ipx_ntop(af, addr, buf, buflen);
 	case AF_DECnet:
@@ -636,7 +513,6 @@ const char *rt_addr_n2a(int af, int len, const void *addr, char *buf, int buflen
 		memcpy(dna.a_addr, addr, 2);
 		return dnet_ntop(af, &dna, buf, buflen);
 	}
-#endif
 	default:
 		return "???";
 	}
@@ -712,7 +588,6 @@ const char *format_host(int af, int len, const void *addr,
 			case AF_INET6:
 				len = 16;
 				break;
-#ifndef IPROUTE2_TINY
 			case AF_IPX:
 				len = 10;
 				break;
@@ -722,7 +597,6 @@ const char *format_host(int af, int len, const void *addr,
 			case AF_DECnet:
 				len = 2;
 				break;
-#endif
 #endif
 			default: ;
 			}
@@ -747,6 +621,10 @@ char *hexstring_n2a(const __u8 *str, int len, char *buf, int blen)
 		sprintf(ptr, "%02x", str[i]);
 		ptr += 2;
 		blen -= 2;
+		if (i != len-1 && blen > 1) {
+			*ptr++ = ':';
+			blen--;
+		}
 	}
 	return buf;
 }
@@ -754,22 +632,38 @@ char *hexstring_n2a(const __u8 *str, int len, char *buf, int blen)
 __u8* hexstring_a2n(const char *str, __u8 *buf, int blen)
 {
 	int cnt = 0;
-	char *endptr;
 
-	if (strlen(str) % 2)
-		return NULL;
-	while (cnt < blen && strlen(str) > 1) {
-		unsigned int tmp;
-		char tmpstr[3];
+	for (;;) {
+		unsigned acc;
+		char ch;
 
-		strncpy(tmpstr, str, 2);
-		tmpstr[2] = '\0';
-		tmp = strtoul(tmpstr, &endptr, 16);
-		if (errno != 0 || tmp > 0xFF || *endptr != '\0')
+		acc = 0;
+
+		while ((ch = *str) != ':' && ch != 0) {
+			if (ch >= '0' && ch <= '9')
+				ch -= '0';
+			else if (ch >= 'a' && ch <= 'f')
+				ch -= 'a'-10;
+			else if (ch >= 'A' && ch <= 'F')
+				ch -= 'A'-10;
+			else
+				return NULL;
+			acc = (acc<<4) + ch;
+			str++;
+		}
+
+		if (acc > 255)
 			return NULL;
-		buf[cnt++] = tmp;
-		str += 2;
+		if (cnt < blen) {
+			buf[cnt] = acc;
+			cnt++;
+		}
+		if (ch == 0)
+			break;
+		++str;
 	}
+	if (cnt < blen)
+		memset(buf+cnt, 0, blen-cnt);
 	return buf;
 }
 
@@ -783,7 +677,7 @@ int print_timestamp(FILE *fp)
 
 	tstr = asctime(localtime(&tv.tv_sec));
 	tstr[strlen(tstr)-1] = 0;
-	fprintf(fp, "Timestamp: %s %ld usec\n", tstr, (long)tv.tv_usec);
+	fprintf(fp, "Timestamp: %s %lu usec\n", tstr, tv.tv_usec);
 	return 0;
 }
 
@@ -851,12 +745,4 @@ int makeargs(char *line, char *argv[], int maxargs)
 	argv[argc] = NULL;
 
 	return argc;
-}
-
-int inet_get_addr(const char *src, __u32 *dst, struct in6_addr *dst6)
-{
-	if (strchr(src, ':'))
-		return inet_pton(AF_INET6, src, dst6);
-	else
-		return inet_pton(AF_INET, src, dst);
 }

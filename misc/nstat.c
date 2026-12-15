@@ -26,7 +26,6 @@
 #include <sys/stat.h>
 #include <signal.h>
 #include <math.h>
-#include <getopt.h>
 
 #include <SNAPSHOT.h>
 
@@ -34,7 +33,6 @@ int dump_zeros = 0;
 int reset_history = 0;
 int ignore_history = 0;
 int no_output = 0;
-int json_output = 0;
 int no_update = 0;
 int scan_interval = 0;
 int time_constant = 0;
@@ -57,17 +55,17 @@ static int generic_proc_open(const char *env, char *name)
 	return open(p, O_RDONLY);
 }
 
-static int net_netstat_open(void)
+int net_netstat_open(void)
 {
 	return generic_proc_open("PROC_NET_NETSTAT", "net/netstat");
 }
 
-static int net_snmp_open(void)
+int net_snmp_open(void)
 {
 	return generic_proc_open("PROC_NET_SNMP", "net/snmp");
 }
 
-static int net_snmp6_open(void)
+int net_snmp6_open(void)
 {
 	return generic_proc_open("PROC_NET_SNMP6", "net/snmp6");
 }
@@ -84,13 +82,13 @@ struct nstat_ent
 struct nstat_ent *kern_db;
 struct nstat_ent *hist_db;
 
-static const char *useless_numbers[] = {
-	"IpForwarding", "IpDefaultTTL",
-	"TcpRtoAlgorithm", "TcpRtoMin", "TcpRtoMax",
-	"TcpMaxConn", "TcpCurrEstab"
+char *useless_numbers[] = {
+"IpForwarding", "IpDefaultTTL",
+"TcpRtoAlgorithm", "TcpRtoMin", "TcpRtoMax",
+"TcpMaxConn", "TcpCurrEstab"
 };
 
-static int useless_number(const char *id)
+int useless_number(char *id)
 {
 	int i;
 	for (i=0; i<sizeof(useless_numbers)/sizeof(*useless_numbers); i++)
@@ -99,7 +97,7 @@ static int useless_number(const char *id)
 	return 0;
 }
 
-static int match(const char *id)
+int match(char *id)
 {
 	int i;
 
@@ -113,7 +111,7 @@ static int match(const char *id)
 	return 0;
 }
 
-static void load_good_table(FILE *fp)
+void load_good_table(FILE *fp)
 {
 	char buf[4096];
 	struct nstat_ent *db = NULL;
@@ -159,7 +157,7 @@ static void load_good_table(FILE *fp)
 }
 
 
-static void load_ugly_table(FILE *fp)
+void load_ugly_table(FILE *fp)
 {
 	char buf[4096];
 	struct nstat_ent *db = NULL;
@@ -230,7 +228,7 @@ static void load_ugly_table(FILE *fp)
 	}
 }
 
-static void load_snmp(void)
+void load_snmp(void)
 {
 	FILE *fp = fdopen(net_snmp_open(), "r");
 	if (fp) {
@@ -239,7 +237,7 @@ static void load_snmp(void)
 	}
 }
 
-static void load_snmp6(void)
+void load_snmp6(void)
 {
 	FILE *fp = fdopen(net_snmp6_open(), "r");
 	if (fp) {
@@ -248,7 +246,7 @@ static void load_snmp6(void)
 	}
 }
 
-static void load_netstat(void)
+void load_netstat(void)
 {
 	FILE *fp = fdopen(net_netstat_open(), "r");
 	if (fp) {
@@ -257,18 +255,11 @@ static void load_netstat(void)
 	}
 }
 
-
-static void dump_kern_db(FILE *fp, int to_hist)
+void dump_kern_db(FILE *fp, int to_hist)
 {
 	struct nstat_ent *n, *h;
-	const char *eol = "\n";
-
 	h = hist_db;
-	if (json_output)
-		fprintf(fp, "{ \"%s\":{", info_source);
-	else
-		fprintf(fp, "#%s\n", info_source);
-
+	fprintf(fp, "#%s\n", info_source);
 	for (n=kern_db; n; n=n->next) {
 		unsigned long long val = n->val;
 		if (!dump_zeros && !val && !n->rate)
@@ -285,29 +276,15 @@ static void dump_kern_db(FILE *fp, int to_hist)
 				}
 			}
 		}
-
-		if (json_output) {
-			fprintf(fp, "%s    \"%s\":%llu",
-				eol, n->id, val);
-			eol = ",\n";
-		} else
-			fprintf(fp, "%-32s%-16llu%6.1f\n", n->id, val, n->rate);
+		fprintf(fp, "%-32s%-16llu%6.1f\n", n->id, val, n->rate);
 	}
-	if (json_output)
-		fprintf(fp, "\n} }\n");
 }
 
-static void dump_incr_db(FILE *fp)
+void dump_incr_db(FILE *fp)
 {
 	struct nstat_ent *n, *h;
-	const char *eol = "\n";
-
 	h = hist_db;
-	if (json_output)
-		fprintf(fp, "{ \"%s\":{", info_source);
-	else
-		fprintf(fp, "#%s\n", info_source);
-
+	fprintf(fp, "#%s\n", info_source);
 	for (n=kern_db; n; n=n->next) {
 		int ovfl = 0;
 		unsigned long long val = n->val;
@@ -327,26 +304,18 @@ static void dump_incr_db(FILE *fp)
 			continue;
 		if (!match(n->id))
 			continue;
-
-		if (json_output) {
-			fprintf(fp, "%s    \"%s\":%llu",
-				eol, n->id, val);
-			eol = ",\n";
-		} else
-			fprintf(fp, "%-32s%-16llu%6.1f%s\n", n->id, val,
-				n->rate, ovfl?" (overflow)":"");
+		fprintf(fp, "%-32s%-16llu%6.1f%s\n", n->id, val,
+			n->rate, ovfl?" (overflow)":"");
 	}
-	if (json_output)
-		fprintf(fp, "\n} }\n");
 }
 
 static int children;
 
-static void sigchild(int signo)
+void sigchild(int signo)
 {
 }
 
-static void update_db(int interval)
+void update_db(int interval)
 {
 	struct nstat_ent *n, *h;
 
@@ -398,7 +367,7 @@ static void update_db(int interval)
 #define T_DIFF(a,b) (((a).tv_sec-(b).tv_sec)*1000 + ((a).tv_usec-(b).tv_usec)/1000)
 
 
-static void server_loop(int fd)
+void server_loop(int fd)
 {
 	struct timeval snaptime = { 0 };
 	struct pollfd p;
@@ -450,7 +419,7 @@ static void server_loop(int fd)
 	}
 }
 
-static int verify_forging(int fd)
+int verify_forging(int fd)
 {
 	struct ucred cred;
 	socklen_t olen = sizeof(cred);
@@ -468,33 +437,11 @@ static void usage(void) __attribute__((noreturn));
 static void usage(void)
 {
 	fprintf(stderr,
-"Usage: nstat [OPTION] [ PATTERN [ PATTERN ] ]\n"
-"   -h, --help		this message\n"
-"   -a, --ignore	ignore history\n"
-"   -d, --scan=SECS	sample every statistics every SECS\n"
-"   -j, --json          format output in JSON\n"
-"   -n, --nooutput	do history only\n"
-"   -r, --reset		reset history\n"
-"   -s, --noupdate	don\'t update history\n"
-"   -t, --interval=SECS	report average over the last SECS\n"
-"   -V, --version	output version information\n"
-"   -z, --zeros		show entries with zero activity\n");
+"Usage: nstat [ -h?vVzrnasd:t: ] [ PATTERN [ PATTERN ] ]\n"
+		);
 	exit(-1);
 }
 
-static const struct option longopts[] = {
-	{ "help", 0, 0, 'h' },
-	{ "ignore",  0,  0, 'a' },
-	{ "scan", 1, 0, 'd'},
-	{ "nooutput", 0, 0, 'n' },
-	{ "json", 0, 0, 'j' },
-	{ "reset", 0, 0, 'r' },
-	{ "noupdate", 0, 0, 's' },
-	{ "interval", 1, 0, 't' },
-	{ "version", 0, 0, 'V' },
-	{ "zeros", 0, 0, 'z' },
-	{ 0 }
-};
 
 int main(int argc, char *argv[])
 {
@@ -504,8 +451,7 @@ int main(int argc, char *argv[])
 	int ch;
 	int fd;
 
-	while ((ch = getopt_long(argc, argv, "h?vVzrnasd:t:j",
-				 longopts, NULL)) != EOF) {
+	while ((ch = getopt(argc, argv, "h?vVzrnasd:t:")) != EOF) {
 		switch(ch) {
 		case 'z':
 			dump_zeros = 1;
@@ -531,9 +477,6 @@ int main(int argc, char *argv[])
 				fprintf(stderr, "nstat: invalid time constant divisor\n");
 				exit(-1);
 			}
-			break;
-		case 'j':
-			json_output = 1;
 			break;
 		case 'v':
 		case 'V':
@@ -671,10 +614,8 @@ int main(int argc, char *argv[])
 	if (!no_update) {
 		ftruncate(fileno(hist_fp), 0);
 		rewind(hist_fp);
-
-		json_output = 0;
 		dump_kern_db(hist_fp, 1);
-		fclose(hist_fp);
+		fflush(hist_fp);
 	}
 	exit(0);
 }

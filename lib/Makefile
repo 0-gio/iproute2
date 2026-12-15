@@ -1,14 +1,8 @@
-include ../Config
-
-ifeq ($(IP_CONFIG_TINY),y)
-  CFLAGS += -DIPROUTE2_TINY
-endif
-
-CFLAGS += $(FPIC)
+CFLAGS += -fPIC
 
 UTILOBJ=utils.o rt_names.o ll_types.o ll_proto.o ll_addr.o inet_proto.o
 
-NLOBJ=libgenl.o ll_map.o libnetlink.o
+NLOBJ=ll_map.o libnetlink.o
 
 all: libnetlink.a libutil.a
 

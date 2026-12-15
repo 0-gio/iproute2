@@ -15,13 +15,10 @@
 #include <string.h>
 #include <math.h>
 #include <limits.h>
-#if !defined(__APPLE__) && !defined(__FreeBSD__)
 #include <malloc.h>
+
 #include <linux/types.h>
 #include <linux/pkt_sched.h>
-#else
-#define NETEM_DIST_SCALE        8192
-#endif
 
 #define TABLESIZE	16384
 #define TABLEFACTOR	NETEM_DIST_SCALE

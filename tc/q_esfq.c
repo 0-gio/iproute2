@@ -32,7 +32,13 @@ static void explain(void)
 {
 	fprintf(stderr, "Usage: ... esfq [ perturb SECS ] [ quantum BYTES ] [ depth FLOWS ]\n\t[ divisor HASHBITS ] [ limit PKTS ] [ hash HASHTYPE]\n");
 	fprintf(stderr,"Where: \n");
-	fprintf(stderr,"HASHTYPE := { classic | src | dst | ctorigdst | ctorigsrc | ctrepldst | ctreplsrc | ctnatchg }\n");
+	fprintf(stderr,"HASHTYPE := { classic | src | dst | fwmark | ctorigdst | ctorigsrc | ctrepldst | ctreplsrc | ctnatchg }\n");
+}
+
+static void explain1(char *arg)
+{
+    fprintf(stderr, "Illegal \"%s\"\n", arg);
+    explain();
 }
 
 #define usage() return(-1)
@@ -50,29 +56,25 @@ static int esfq_parse_opt(struct qdisc_util *qu, int argc, char **argv, struct n
 		if (strcmp(*argv, "quantum") == 0) {
 			NEXT_ARG();
 			if (get_size(&opt.quantum, *argv)) {
-				fprintf(stderr, "Illegal \"quantum\"\n");
-				return -1;
+				explain1("quantum"); return -1;
 			}
 			ok++;
 		} else if (strcmp(*argv, "perturb") == 0) {
 			NEXT_ARG();
 			if (get_integer(&opt.perturb_period, *argv, 0)) {
-				fprintf(stderr, "Illegal \"perturb\"\n");
-				return -1;
+				explain1("perturb"); return -1;
 			}
 			ok++;
 		} else if (strcmp(*argv, "depth") == 0) {
 			NEXT_ARG();
 			if (get_integer((int *) &opt.flows, *argv, 0)) {
-				fprintf(stderr, "Illegal \"depth\"\n");
-				return -1;
+				explain1("depth"); return -1;
 			}
 			ok++;
 		} else if (strcmp(*argv, "divisor") == 0) {
 			NEXT_ARG();
 			if (get_integer((int *) &opt.divisor, *argv, 0)) {
-				fprintf(stderr, "Illegal \"divisor\"\n");
-				return -1;
+				explain1("divisor"); return -1;
 			}
 			if(opt.divisor >= 14) {
 				fprintf(stderr, "Illegal \"divisor\": must be < 14\n");
@@ -83,8 +85,7 @@ static int esfq_parse_opt(struct qdisc_util *qu, int argc, char **argv, struct n
 		} else if (strcmp(*argv, "limit") == 0) {
 			NEXT_ARG();
 			if (get_integer((int *) &opt.limit, *argv, 0)) {
-				fprintf(stderr, "Illegal \"limit\"\n");
-				return -1;
+				explain1("limit"); return -1;
 			}
 			ok++;
 		} else if (strcmp(*argv, "hash") == 0) {
@@ -97,6 +98,9 @@ static int esfq_parse_opt(struct qdisc_util *qu, int argc, char **argv, struct n
 			} else
 			if(strcmp(*argv, "src") == 0) {
 				opt.hash_kind= TCA_SFQ_HASH_SRC;
+			} else
+			if(strcmp(*argv, "fwmark") == 0) {
+				opt.hash_kind= TCA_SFQ_HASH_FWMARK;
 			} else
 			if(strcmp(*argv, "ctorigsrc") == 0) {
 				opt.hash_kind= TCA_SFQ_HASH_CTORIGSRC;
@@ -113,9 +117,7 @@ static int esfq_parse_opt(struct qdisc_util *qu, int argc, char **argv, struct n
 			if(strcmp(*argv, "ctnatchg") == 0) {
 				opt.hash_kind= TCA_SFQ_HASH_CTNATCHG;
 			} else {
-				fprintf(stderr, "Illegal \"hash\"\n");
-				explain();
-				return -1;
+				explain1("hash"); return -1;
 			}
 			ok++;
 		} else if (strcmp(*argv, "help") == 0) {
@@ -165,6 +167,9 @@ static int esfq_print_opt(struct qdisc_util *qu, FILE *f, struct rtattr *opt)
 	case TCA_SFQ_HASH_SRC:
 		fprintf(f,"src");
 		break;
+	case TCA_SFQ_HASH_FWMARK:
+		fprintf(f,"fwmark");
+		break;
 	case TCA_SFQ_HASH_CTORIGSRC:
 		fprintf(f,"ctorigsrc");
 		break;
@@ -192,9 +197,10 @@ static int esfq_print_xstats(struct qdisc_util *qu, FILE *f, struct rtattr *xsta
 }
 
 
-struct qdisc_util esfq_qdisc_util = {
-	.id = "esfq",
-	.parse_qopt = esfq_parse_opt,
-	.print_qopt = esfq_print_opt,
-	.print_xstats = esfq_print_xstats,
+struct qdisc_util esfq_util = {
+	NULL,
+	"esfq",
+	esfq_parse_opt,
+	esfq_print_opt,
+	esfq_print_xstats,
 };

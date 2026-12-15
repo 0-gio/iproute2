@@ -10,9 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
-#if !defined(__APPLE__) && !defined(__FreeBSD__)
 #include <malloc.h>
-#endif
 #include <string.h>
 #include <sys/types.h>
 #include <sys/stat.h>
