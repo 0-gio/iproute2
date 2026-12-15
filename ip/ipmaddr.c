@@ -39,9 +39,8 @@ static void usage(void) __attribute__((noreturn));
 
 static void usage(void)
 {
-	fprintf(stderr,
-		"Usage: ip maddr [ add | del ] MULTIADDR dev STRING\n"
-		"       ip maddr show [ dev STRING ]\n");
+	fprintf(stderr, "Usage: ip maddr [ add | del ] MULTIADDR dev STRING\n");
+	fprintf(stderr, "       ip maddr show [ dev STRING ]\n");
 	exit(-1);
 }
 
@@ -291,7 +290,7 @@ static int multiaddr_modify(int cmd, int argc, char **argv)
 {
 	struct ifreq ifr = {};
 	int family;
-	int fd, len;
+	int fd;
 
 	if (cmd == RTM_NEWADDR)
 		cmd = SIOCADDMULTI;
@@ -313,14 +312,9 @@ static int multiaddr_modify(int cmd, int argc, char **argv)
 				usage();
 			if (ifr.ifr_hwaddr.sa_data[0])
 				duparg("address", *argv);
-			len = ll_addr_a2n(ifr.ifr_hwaddr.sa_data,
-					  sizeof(ifr.ifr_hwaddr.sa_data),
-					  *argv);
-			if (len < 0)
-				exit(1);
-
-			if (len != ETH_ALEN) {
-				fprintf(stderr, "Error: Invalid address length %d - must be %d bytes\n", len, ETH_ALEN);
+			if (ll_addr_a2n(ifr.ifr_hwaddr.sa_data,
+					14, *argv) < 0) {
+				fprintf(stderr, "Error: \"%s\" is not a legal ll address.\n", *argv);
 				exit(1);
 			}
 		}

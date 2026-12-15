@@ -10,7 +10,6 @@
  *
  */
 
-#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -27,10 +26,10 @@
 
 #include <linux/netdevice.h>
 #include <linux/if_arp.h>
-#include <linux/if_infiniband.h>
 #include <linux/sockios.h>
 #include <linux/net_namespace.h>
 
+#include "utils.h"
 #include "rt_names.h"
 #include "utils.h"
 #include "ll_map.h"
@@ -53,29 +52,32 @@ static void usage(void)
 	if (do_link)
 		iplink_usage();
 
-	fprintf(stderr,
-		"Usage: ip address {add|change|replace} IFADDR dev IFNAME [ LIFETIME ]\n"
-		"                                                      [ CONFFLAG-LIST ]\n"
-		"       ip address del IFADDR dev IFNAME [mngtmpaddr]\n"
-		"       ip address {save|flush} [ dev IFNAME ] [ scope SCOPE-ID ]\n"
-		"                            [ to PREFIX ] [ FLAG-LIST ] [ label LABEL ] [up]\n"
-		"       ip address [ show [ dev IFNAME ] [ scope SCOPE-ID ] [ master DEVICE ]\n"
-		"                         [ type TYPE ] [ to PREFIX ] [ FLAG-LIST ]\n"
-		"                         [ label LABEL ] [up] [ vrf NAME ] ]\n"
-		"       ip address {showdump|restore}\n"
-		"IFADDR := PREFIX | ADDR peer PREFIX\n"
-		"          [ broadcast ADDR ] [ anycast ADDR ]\n"
-		"          [ label IFNAME ] [ scope SCOPE-ID ] [ metric METRIC ]\n"
-		"SCOPE-ID := [ host | link | global | NUMBER ]\n"
-		"FLAG-LIST := [ FLAG-LIST ] FLAG\n"
-		"FLAG  := [ permanent | dynamic | secondary | primary |\n"
-		"           [-]tentative | [-]deprecated | [-]dadfailed | temporary |\n"
-		"           CONFFLAG-LIST ]\n"
-		"CONFFLAG-LIST := [ CONFFLAG-LIST ] CONFFLAG\n"
-		"CONFFLAG  := [ home | nodad | mngtmpaddr | noprefixroute | autojoin ]\n"
-		"LIFETIME := [ valid_lft LFT ] [ preferred_lft LFT ]\n"
-		"LFT := forever | SECONDS\n");
-	iplink_types_usage();
+	fprintf(stderr, "Usage: ip address {add|change|replace} IFADDR dev IFNAME [ LIFETIME ]\n");
+	fprintf(stderr, "                                                      [ CONFFLAG-LIST ]\n");
+	fprintf(stderr, "       ip address del IFADDR dev IFNAME [mngtmpaddr]\n");
+	fprintf(stderr, "       ip address {save|flush} [ dev IFNAME ] [ scope SCOPE-ID ]\n");
+	fprintf(stderr, "                            [ to PREFIX ] [ FLAG-LIST ] [ label LABEL ] [up]\n");
+	fprintf(stderr, "       ip address [ show [ dev IFNAME ] [ scope SCOPE-ID ] [ master DEVICE ]\n");
+	fprintf(stderr, "                         [ type TYPE ] [ to PREFIX ] [ FLAG-LIST ]\n");
+	fprintf(stderr, "                         [ label LABEL ] [up] [ vrf NAME ] ]\n");
+	fprintf(stderr, "       ip address {showdump|restore}\n");
+	fprintf(stderr, "IFADDR := PREFIX | ADDR peer PREFIX\n");
+	fprintf(stderr, "          [ broadcast ADDR ] [ anycast ADDR ]\n");
+	fprintf(stderr, "          [ label IFNAME ] [ scope SCOPE-ID ] [ metric METRIC ]\n");
+	fprintf(stderr, "SCOPE-ID := [ host | link | global | NUMBER ]\n");
+	fprintf(stderr, "FLAG-LIST := [ FLAG-LIST ] FLAG\n");
+	fprintf(stderr, "FLAG  := [ permanent | dynamic | secondary | primary |\n");
+	fprintf(stderr, "           [-]tentative | [-]deprecated | [-]dadfailed | temporary |\n");
+	fprintf(stderr, "           CONFFLAG-LIST ]\n");
+	fprintf(stderr, "CONFFLAG-LIST := [ CONFFLAG-LIST ] CONFFLAG\n");
+	fprintf(stderr, "CONFFLAG  := [ home | nodad | mngtmpaddr | noprefixroute | autojoin ]\n");
+	fprintf(stderr, "LIFETIME := [ valid_lft LFT ] [ preferred_lft LFT ]\n");
+	fprintf(stderr, "LFT := forever | SECONDS\n");
+	fprintf(stderr, "TYPE := { vlan | veth | vcan | vxcan | dummy | ifb | macvlan | macvtap |\n");
+	fprintf(stderr, "          bridge | bond | ipoib | ip6tnl | ipip | sit | vxlan | lowpan |\n");
+	fprintf(stderr, "          gre | gretap | erspan | ip6gre | ip6gretap | ip6erspan | vti |\n");
+	fprintf(stderr, "          nlmon | can | bond_slave | ipvlan | geneve | bridge_slave |\n");
+	fprintf(stderr, "          hsr | macsec | netdevsim }\n");
 
 	exit(-1);
 }
@@ -127,7 +129,7 @@ static void print_operstate(FILE *f, __u8 state)
 		if (is_json_context())
 			print_uint(PRINT_JSON, "operstate_index", NULL, state);
 		else
-			print_0xhex(PRINT_FP, NULL, "state %#llx", state);
+			print_0xhex(PRINT_FP, NULL, "state %#x", state);
 	} else if (brief) {
 		print_color_string(PRINT_ANY,
 				   oper_state_color(state),
@@ -172,9 +174,7 @@ static void print_queuelen(FILE *f, struct rtattr *tb[IFLA_MAX + 1])
 
 		strcpy(ifr.ifr_name, rta_getattr_str(tb[IFLA_IFNAME]));
 		if (ioctl(s, SIOCGIFTXQLEN, &ifr) < 0) {
-			fprintf(stderr,
-				"ioctl(SIOCGIFTXQLEN) failed: %s\n",
-				strerror(errno));
+			fprintf(f, "ioctl(SIOCGIFTXQLEN) failed: %s\n", strerror(errno));
 			close(s);
 			return;
 		}
@@ -347,10 +347,9 @@ static void print_af_spec(FILE *fp, struct rtattr *af_spec_attr)
 
 static void print_vf_stats64(FILE *fp, struct rtattr *vfstats);
 
-static void print_vfinfo(FILE *fp, struct ifinfomsg *ifi, struct rtattr *vfinfo)
+static void print_vfinfo(FILE *fp, struct rtattr *vfinfo)
 {
 	struct ifla_vf_mac *vf_mac;
-	struct ifla_vf_broadcast *vf_broadcast;
 	struct ifla_vf_tx_rate *vf_tx_rate;
 	struct rtattr *vf[IFLA_VF_MAX + 1] = {};
 
@@ -364,41 +363,13 @@ static void print_vfinfo(FILE *fp, struct ifinfomsg *ifi, struct rtattr *vfinfo)
 	parse_rtattr_nested(vf, IFLA_VF_MAX, vfinfo);
 
 	vf_mac = RTA_DATA(vf[IFLA_VF_MAC]);
-	vf_broadcast = RTA_DATA(vf[IFLA_VF_BROADCAST]);
 	vf_tx_rate = RTA_DATA(vf[IFLA_VF_TX_RATE]);
 
 	print_string(PRINT_FP, NULL, "%s    ", _SL_);
 	print_int(PRINT_ANY, "vf", "vf %d ", vf_mac->vf);
-
-	print_string(PRINT_ANY,
-		     "link_type",
-		     "    link/%s ",
-		     ll_type_n2a(ifi->ifi_type, b1, sizeof(b1)));
-
-	print_color_string(PRINT_ANY, COLOR_MAC,
-			   "address", "%s",
-			   ll_addr_n2a((unsigned char *) &vf_mac->mac,
-				       ifi->ifi_type == ARPHRD_ETHER ?
-				       ETH_ALEN : INFINIBAND_ALEN,
-				       ifi->ifi_type,
-				       b1, sizeof(b1)));
-
-	if (vf[IFLA_VF_BROADCAST]) {
-		if (ifi->ifi_flags&IFF_POINTOPOINT) {
-			print_string(PRINT_FP, NULL, " peer ", NULL);
-			print_bool(PRINT_JSON,
-				   "link_pointtopoint", NULL, true);
-		} else
-			print_string(PRINT_FP, NULL, " brd ", NULL);
-
-		print_color_string(PRINT_ANY, COLOR_MAC,
-				   "broadcast", "%s",
-				   ll_addr_n2a((unsigned char *) &vf_broadcast->broadcast,
-					       ifi->ifi_type == ARPHRD_ETHER ?
-					       ETH_ALEN : INFINIBAND_ALEN,
-					       ifi->ifi_type,
-					       b1, sizeof(b1)));
-	}
+	print_string(PRINT_ANY, "mac", "MAC %s",
+		     ll_addr_n2a((unsigned char *) &vf_mac->mac,
+				 ETH_ALEN, 0, b1, sizeof(b1)));
 
 	if (vf[IFLA_VF_VLAN_LIST]) {
 		struct rtattr *i, *vfvlanlist = vf[IFLA_VF_VLAN_LIST];
@@ -480,24 +451,6 @@ static void print_vfinfo(FILE *fp, struct ifinfomsg *ifi, struct rtattr *vfinfo)
 				   vf_spoofchk->setting);
 	}
 
-	if (vf[IFLA_VF_IB_NODE_GUID]) {
-		struct ifla_vf_guid *guid = RTA_DATA(vf[IFLA_VF_IB_NODE_GUID]);
-		uint64_t node_guid = ntohll(guid->guid);
-
-		print_string(PRINT_ANY, "node guid", ", NODE_GUID %s",
-			     ll_addr_n2a((const unsigned char *)&node_guid,
-					 sizeof(node_guid), ARPHRD_INFINIBAND,
-					 b1, sizeof(b1)));
-	}
-	if (vf[IFLA_VF_IB_PORT_GUID]) {
-		struct ifla_vf_guid *guid = RTA_DATA(vf[IFLA_VF_IB_PORT_GUID]);
-		uint64_t port_guid = ntohll(guid->guid);
-
-		print_string(PRINT_ANY, "port guid", ", PORT_GUID %s",
-			     ll_addr_n2a((const unsigned char *)&port_guid,
-					 sizeof(port_guid), ARPHRD_INFINIBAND,
-					 b1, sizeof(b1)));
-	}
 	if (vf[IFLA_VF_LINK_STATE]) {
 		struct ifla_vf_link_state *vf_linkstate =
 			RTA_DATA(vf[IFLA_VF_LINK_STATE]);
@@ -545,29 +498,6 @@ static void print_vfinfo(FILE *fp, struct ifinfomsg *ifi, struct rtattr *vfinfo)
 		print_vf_stats64(fp, vf[IFLA_VF_STATS]);
 }
 
-static void size_columns(unsigned int cols[], unsigned int n, ...)
-{
-	unsigned int i, len;
-	uint64_t val, powi;
-	va_list args;
-
-	va_start(args, n);
-
-	for (i = 0; i < n; i++) {
-		val = va_arg(args, unsigned long long);
-
-		if (human_readable)
-			continue;
-
-		for (len = 1, powi = 10; powi < val; len++, powi *= 10)
-			/* nothing */;
-		if (len > cols[i])
-			cols[i] = len;
-	}
-
-	va_end(args);
-}
-
 void print_num(FILE *fp, unsigned int width, uint64_t count)
 {
 	const char *prefix = "kMGTPE";
@@ -578,7 +508,7 @@ void print_num(FILE *fp, unsigned int width, uint64_t count)
 	char buf[64];
 
 	if (!human_readable || count < base) {
-		fprintf(fp, "%*"PRIu64" ", width, count);
+		fprintf(fp, "%-*"PRIu64" ", width, count);
 		return;
 	}
 
@@ -605,7 +535,7 @@ void print_num(FILE *fp, unsigned int width, uint64_t count)
 	snprintf(buf, sizeof(buf), "%.*f%c%s", precision,
 		 (double) count / powi, *prefix, use_iec ? "i" : "");
 
-	fprintf(fp, "%*s ", width, buf);
+	fprintf(fp, "%-*s ", width, buf);
 }
 
 static void print_vf_stats64(FILE *fp, struct rtattr *vfstats)
@@ -617,7 +547,7 @@ static void print_vf_stats64(FILE *fp, struct rtattr *vfstats)
 		return;
 	}
 
-	parse_rtattr_nested(vf, IFLA_VF_STATS_MAX, vfstats);
+	parse_rtattr_nested(vf, IFLA_VF_MAX, vfstats);
 
 	if (is_json_context()) {
 		open_json_object("stats");
@@ -683,15 +613,6 @@ static void __print_link_stats(FILE *fp, struct rtattr *tb[])
 {
 	const struct rtattr *carrier_changes = tb[IFLA_CARRIER_CHANGES];
 	struct rtnl_link_stats64 _s, *s = &_s;
-	unsigned int cols[] = {
-		strlen("*X errors:"),
-		strlen("packets"),
-		strlen("errors"),
-		strlen("dropped"),
-		strlen("heartbt"),
-		strlen("overrun"),
-		strlen("compressed"),
-	};
 	int ret;
 
 	ret = get_rtnl_link_stats_rta(s, tb);
@@ -772,98 +693,65 @@ static void __print_link_stats(FILE *fp, struct rtattr *tb[])
 		close_json_object();
 		close_json_object();
 	} else {
-		size_columns(cols, ARRAY_SIZE(cols),
-			     s->rx_bytes, s->rx_packets, s->rx_errors,
-			     s->rx_dropped, s->rx_missed_errors,
-			     s->multicast, s->rx_compressed);
-		if (show_stats > 1)
-			size_columns(cols, ARRAY_SIZE(cols), 0,
-				     s->rx_length_errors, s->rx_crc_errors,
-				     s->rx_frame_errors, s->rx_fifo_errors,
-				     s->rx_over_errors, s->rx_nohandler);
-		size_columns(cols, ARRAY_SIZE(cols),
-			     s->tx_bytes, s->tx_packets, s->tx_errors,
-			     s->tx_dropped, s->tx_carrier_errors,
-			     s->collisions, s->tx_compressed);
-		if (show_stats > 1)
-			size_columns(cols, ARRAY_SIZE(cols), 0, 0,
-				     s->tx_aborted_errors, s->tx_fifo_errors,
-				     s->tx_window_errors,
-				     s->tx_heartbeat_errors,
-				     carrier_changes ?
-				     rta_getattr_u32(carrier_changes) : 0);
-
 		/* RX stats */
-		fprintf(fp, "    RX: %*s %*s %*s %*s %*s %*s %*s%s",
-			cols[0] - 4, "bytes", cols[1], "packets",
-			cols[2], "errors", cols[3], "dropped",
-			cols[4], "missed", cols[5], "mcast",
-			cols[6], s->rx_compressed ? "compressed" : "", _SL_);
+		fprintf(fp, "    RX: bytes  packets  errors  dropped overrun mcast   %s%s",
+			s->rx_compressed ? "compressed" : "", _SL_);
 
 		fprintf(fp, "    ");
-		print_num(fp, cols[0], s->rx_bytes);
-		print_num(fp, cols[1], s->rx_packets);
-		print_num(fp, cols[2], s->rx_errors);
-		print_num(fp, cols[3], s->rx_dropped);
-		print_num(fp, cols[4], s->rx_missed_errors);
-		print_num(fp, cols[5], s->multicast);
+		print_num(fp, 10, s->rx_bytes);
+		print_num(fp, 8, s->rx_packets);
+		print_num(fp, 7, s->rx_errors);
+		print_num(fp, 7, s->rx_dropped);
+		print_num(fp, 7, s->rx_over_errors);
+		print_num(fp, 7, s->multicast);
 		if (s->rx_compressed)
-			print_num(fp, cols[6], s->rx_compressed);
+			print_num(fp, 7, s->rx_compressed);
 
 		/* RX error stats */
 		if (show_stats > 1) {
 			fprintf(fp, "%s", _SL_);
-			fprintf(fp, "    RX errors:%*s %*s %*s %*s %*s %*s %*s%s",
-				cols[0] - 10, "", cols[1], "length",
-				cols[2], "crc", cols[3], "frame",
-				cols[4], "fifo", cols[5], "overrun",
-				cols[6], s->rx_nohandler ? "nohandler" : "",
-				_SL_);
-			fprintf(fp, "%*s", cols[0] + 5, "");
-			print_num(fp, cols[1], s->rx_length_errors);
-			print_num(fp, cols[2], s->rx_crc_errors);
-			print_num(fp, cols[3], s->rx_frame_errors);
-			print_num(fp, cols[4], s->rx_fifo_errors);
-			print_num(fp, cols[5], s->rx_over_errors);
+			fprintf(fp, "    RX errors: length   crc     frame   fifo    missed%s%s",
+				s->rx_nohandler ? "   nohandler" : "", _SL_);
+			fprintf(fp, "               ");
+			print_num(fp, 8, s->rx_length_errors);
+			print_num(fp, 7, s->rx_crc_errors);
+			print_num(fp, 7, s->rx_frame_errors);
+			print_num(fp, 7, s->rx_fifo_errors);
+			print_num(fp, 7, s->rx_missed_errors);
 			if (s->rx_nohandler)
-				print_num(fp, cols[6], s->rx_nohandler);
+				print_num(fp, 7, s->rx_nohandler);
 		}
 		fprintf(fp, "%s", _SL_);
 
 		/* TX stats */
-		fprintf(fp, "    TX: %*s %*s %*s %*s %*s %*s %*s%s",
-			cols[0] - 4, "bytes", cols[1], "packets",
-			cols[2], "errors", cols[3], "dropped",
-			cols[4], "carrier", cols[5], "collsns",
-			cols[6], s->tx_compressed ? "compressed" : "", _SL_);
+		fprintf(fp, "    TX: bytes  packets  errors  dropped carrier collsns %s%s",
+			s->tx_compressed ? "compressed" : "", _SL_);
 
 		fprintf(fp, "    ");
-		print_num(fp, cols[0], s->tx_bytes);
-		print_num(fp, cols[1], s->tx_packets);
-		print_num(fp, cols[2], s->tx_errors);
-		print_num(fp, cols[3], s->tx_dropped);
-		print_num(fp, cols[4], s->tx_carrier_errors);
-		print_num(fp, cols[5], s->collisions);
+		print_num(fp, 10, s->tx_bytes);
+		print_num(fp, 8, s->tx_packets);
+		print_num(fp, 7, s->tx_errors);
+		print_num(fp, 7, s->tx_dropped);
+		print_num(fp, 7, s->tx_carrier_errors);
+		print_num(fp, 7, s->collisions);
 		if (s->tx_compressed)
-			print_num(fp, cols[6], s->tx_compressed);
+			print_num(fp, 7, s->tx_compressed);
 
 		/* TX error stats */
 		if (show_stats > 1) {
 			fprintf(fp, "%s", _SL_);
-			fprintf(fp, "    TX errors:%*s %*s %*s %*s %*s %*s%s",
-				cols[0] - 10, "", cols[1], "aborted",
-				cols[2], "fifo", cols[3], "window",
-				cols[4], "heartbt",
-				cols[5], carrier_changes ? "transns" : "",
-				_SL_);
-
-			fprintf(fp, "%*s", cols[0] + 5, "");
-			print_num(fp, cols[1], s->tx_aborted_errors);
-			print_num(fp, cols[2], s->tx_fifo_errors);
-			print_num(fp, cols[3], s->tx_window_errors);
-			print_num(fp, cols[4], s->tx_heartbeat_errors);
+			fprintf(fp, "    TX errors: aborted  fifo   window heartbeat");
 			if (carrier_changes)
-				print_num(fp, cols[5],
+				fprintf(fp, " transns");
+			fprintf(fp, "%s", _SL_);
+
+			fprintf(fp, "               ");
+			print_num(fp, 8, s->tx_aborted_errors);
+			print_num(fp, 7, s->tx_fifo_errors);
+			print_num(fp, 7, s->tx_window_errors);
+			print_num(fp, 7, s->tx_heartbeat_errors);
+			if (carrier_changes)
+				print_num(fp, 7,
 					  rta_getattr_u32(carrier_changes));
 		}
 	}
@@ -936,46 +824,8 @@ static void print_link_event(FILE *f, __u32 event)
 	}
 }
 
-static void print_proto_down(FILE *f, struct rtattr *tb[])
-{
-	struct rtattr *preason[IFLA_PROTO_DOWN_REASON_MAX+1];
-
-	if (tb[IFLA_PROTO_DOWN]) {
-		if (rta_getattr_u8(tb[IFLA_PROTO_DOWN]))
-			print_bool(PRINT_ANY,
-				   "proto_down", " protodown on ", true);
-	}
-
-	if (tb[IFLA_PROTO_DOWN_REASON]) {
-		char buf[255];
-		__u32 reason;
-		int i, start = 1;
-
-		parse_rtattr_nested(preason, IFLA_PROTO_DOWN_REASON_MAX,
-				   tb[IFLA_PROTO_DOWN_REASON]);
-		if (!tb[IFLA_PROTO_DOWN_REASON_VALUE])
-			return;
-
-		reason = rta_getattr_u8(preason[IFLA_PROTO_DOWN_REASON_VALUE]);
-		if (!reason)
-			return;
-
-		open_json_array(PRINT_ANY,
-				is_json_context() ? "proto_down_reason" : "protodown_reason <");
-		for (i = 0; reason; i++, reason >>= 1) {
-			if (reason & 0x1) {
-				if (protodown_reason_n2a(i, buf, sizeof(buf)))
-					break;
-				print_string(PRINT_ANY, NULL,
-					     start ? "%s" : ",%s", buf);
-				start = 0;
-			}
-		}
-		close_json_array(PRINT_ANY, ">");
-	}
-}
-
-int print_linkinfo(struct nlmsghdr *n, void *arg)
+int print_linkinfo(const struct sockaddr_nl *who,
+		   struct nlmsghdr *n, void *arg)
 {
 	FILE *fp = (FILE *)arg;
 	struct ifinfomsg *ifi = NLMSG_DATA(n);
@@ -984,7 +834,6 @@ int print_linkinfo(struct nlmsghdr *n, void *arg)
 	const char *name;
 	unsigned int m_flag = 0;
 	SPRINT_BUF(b1);
-	bool truncated_vfs = false;
 
 	if (n->nlmsg_type != RTM_NEWLINK && n->nlmsg_type != RTM_DELLINK)
 		return 0;
@@ -998,7 +847,7 @@ int print_linkinfo(struct nlmsghdr *n, void *arg)
 	if (filter.up && !(ifi->ifi_flags&IFF_UP))
 		return -1;
 
-	parse_rtattr_flags(tb, IFLA_MAX, IFLA_RTA(ifi), len, NLA_F_NESTED);
+	parse_rtattr(tb, IFLA_MAX, IFLA_RTA(ifi), len);
 
 	name = get_ifname_rta(ifi->ifi_index, tb[IFLA_IFNAME]);
 	if (!name)
@@ -1112,24 +961,6 @@ int print_linkinfo(struct nlmsghdr *n, void *arg)
 						       ifi->ifi_type,
 						       b1, sizeof(b1)));
 		}
-		if (tb[IFLA_PERM_ADDRESS]) {
-			unsigned int len = RTA_PAYLOAD(tb[IFLA_PERM_ADDRESS]);
-
-			if (!tb[IFLA_ADDRESS] ||
-			    RTA_PAYLOAD(tb[IFLA_ADDRESS]) != len ||
-			    memcmp(RTA_DATA(tb[IFLA_PERM_ADDRESS]),
-				   RTA_DATA(tb[IFLA_ADDRESS]), len)) {
-				print_string(PRINT_FP, NULL, " permaddr ", NULL);
-				print_color_string(PRINT_ANY,
-						   COLOR_MAC,
-						   "permaddr",
-						   "%s",
-						   ll_addr_n2a(RTA_DATA(tb[IFLA_PERM_ADDRESS]),
-							       RTA_PAYLOAD(tb[IFLA_PERM_ADDRESS]),
-							       ifi->ifi_type,
-							       b1, sizeof(b1)));
-			}
-		}
 	}
 
 	if (tb[IFLA_LINK_NETNSID]) {
@@ -1168,8 +999,11 @@ int print_linkinfo(struct nlmsghdr *n, void *arg)
 		print_int(PRINT_FP, NULL, " new-ifindex %d", id);
 	}
 
-	if (tb[IFLA_PROTO_DOWN])
-		print_proto_down(fp, tb);
+	if (tb[IFLA_PROTO_DOWN]) {
+		if (rta_getattr_u8(tb[IFLA_PROTO_DOWN]))
+			print_bool(PRINT_ANY,
+				   "proto_down", " protodown on ", true);
+	}
 
 	if (show_details) {
 		if (tb[IFLA_PROMISCUITY])
@@ -1242,20 +1076,6 @@ int print_linkinfo(struct nlmsghdr *n, void *arg)
 						   RTA_PAYLOAD(tb[IFLA_PHYS_SWITCH_ID]),
 						   b1, sizeof(b1)));
 		}
-
-		if (tb[IFLA_PARENT_DEV_BUS_NAME]) {
-			print_string(PRINT_ANY,
-				     "parentbus",
-				     "parentbus %s ",
-				     rta_getattr_str(tb[IFLA_PARENT_DEV_BUS_NAME]));
-		}
-
-		if (tb[IFLA_PARENT_DEV_NAME]) {
-			print_string(PRINT_ANY,
-				     "parentdev",
-				     "parentdev %s ",
-				     rta_getattr_str(tb[IFLA_PARENT_DEV_NAME]));
-		}
 	}
 
 	if ((do_link || show_details) && tb[IFLA_IFALIAS]) {
@@ -1276,41 +1096,19 @@ int print_linkinfo(struct nlmsghdr *n, void *arg)
 
 	if ((do_link || show_details) && tb[IFLA_VFINFO_LIST] && tb[IFLA_NUM_VF]) {
 		struct rtattr *i, *vflist = tb[IFLA_VFINFO_LIST];
-		int rem = RTA_PAYLOAD(vflist), count = 0;
+		int rem = RTA_PAYLOAD(vflist);
 
 		open_json_array(PRINT_JSON, "vfinfo_list");
 		for (i = RTA_DATA(vflist); RTA_OK(i, rem); i = RTA_NEXT(i, rem)) {
 			open_json_object(NULL);
-			print_vfinfo(fp, ifi, i);
+			print_vfinfo(fp, i);
 			close_json_object();
-			count++;
-		}
-		close_json_array(PRINT_JSON, NULL);
-		if (count != rta_getattr_u32(tb[IFLA_NUM_VF]))
-			truncated_vfs = true;
-	}
-
-	if (tb[IFLA_PROP_LIST]) {
-		struct rtattr *i, *proplist = tb[IFLA_PROP_LIST];
-		int rem = RTA_PAYLOAD(proplist);
-
-		open_json_array(PRINT_JSON, "altnames");
-		for (i = RTA_DATA(proplist); RTA_OK(i, rem);
-		     i = RTA_NEXT(i, rem)) {
-			if (i->rta_type != IFLA_ALT_IFNAME)
-				continue;
-			print_string(PRINT_FP, NULL, "%s    altname ", _SL_);
-			print_string(PRINT_ANY, NULL,
-				     "%s", rta_getattr_str(i));
 		}
 		close_json_array(PRINT_JSON, NULL);
 	}
 
 	print_string(PRINT_FP, NULL, "%s", "\n");
 	fflush(fp);
-	/* prettier here if stderr and stdout go to the same place */
-	if (truncated_vfs)
-		fprintf(stderr, "Truncated VF list: %s\n", name);
 	return 1;
 }
 
@@ -1351,65 +1149,52 @@ static unsigned int get_ifa_flags(struct ifaddrmsg *ifa,
 		ifa->ifa_flags;
 }
 
-/* Mapping from argument to address flag mask and attributes */
-static const struct ifa_flag_data_t {
+/* Mapping from argument to address flag mask */
+struct {
 	const char *name;
-	unsigned long mask;
-	bool readonly;
-	bool v6only;
-} ifa_flag_data[] = {
-	{ .name = "secondary",		.mask = IFA_F_SECONDARY,	.readonly = true,	.v6only = false},
-	{ .name = "temporary",		.mask = IFA_F_SECONDARY,	.readonly = true,	.v6only = false},
-	{ .name = "nodad",		.mask = IFA_F_NODAD,	 	.readonly = false,	.v6only = true},
-	{ .name = "optimistic",		.mask = IFA_F_OPTIMISTIC,	.readonly = false,	.v6only = true},
-	{ .name = "dadfailed",		.mask = IFA_F_DADFAILED,	.readonly = true,	.v6only = true},
-	{ .name = "home",		.mask = IFA_F_HOMEADDRESS,	.readonly = false,	.v6only = true},
-	{ .name = "deprecated",		.mask = IFA_F_DEPRECATED,	.readonly = true,	.v6only = true},
-	{ .name = "tentative",		.mask = IFA_F_TENTATIVE,	.readonly = true,	.v6only = true},
-	{ .name = "permanent",		.mask = IFA_F_PERMANENT,	.readonly = true,	.v6only = true},
-	{ .name = "mngtmpaddr",		.mask = IFA_F_MANAGETEMPADDR,	.readonly = false,	.v6only = true},
-	{ .name = "noprefixroute",	.mask = IFA_F_NOPREFIXROUTE,	.readonly = false,	.v6only = false},
-	{ .name = "autojoin",		.mask = IFA_F_MCAUTOJOIN,	.readonly = false,	.v6only = false},
-	{ .name = "stable-privacy",	.mask = IFA_F_STABLE_PRIVACY, 	.readonly = true,	.v6only = true},
+	unsigned long value;
+} ifa_flag_names[] = {
+	{ "secondary",		IFA_F_SECONDARY },
+	{ "temporary",		IFA_F_SECONDARY },
+	{ "nodad",		IFA_F_NODAD },
+	{ "optimistic",		IFA_F_OPTIMISTIC },
+	{ "dadfailed",		IFA_F_DADFAILED },
+	{ "home",		IFA_F_HOMEADDRESS },
+	{ "deprecated",		IFA_F_DEPRECATED },
+	{ "tentative",		IFA_F_TENTATIVE },
+	{ "permanent",		IFA_F_PERMANENT },
+	{ "mngtmpaddr",		IFA_F_MANAGETEMPADDR },
+	{ "noprefixroute",	IFA_F_NOPREFIXROUTE },
+	{ "autojoin",		IFA_F_MCAUTOJOIN },
+	{ "stable-privacy",	IFA_F_STABLE_PRIVACY },
 };
-
-/* Returns a pointer to the data structure for a particular interface flag, or null if no flag could be found */
-static const struct ifa_flag_data_t* lookup_flag_data_by_name(const char* flag_name) {
-	unsigned int i;
-
-	for (i = 0; i < ARRAY_SIZE(ifa_flag_data); ++i) {
-		if (strcmp(flag_name, ifa_flag_data[i].name) == 0)
-			return &ifa_flag_data[i];
-	}
-        return NULL;
-}
 
 static void print_ifa_flags(FILE *fp, const struct ifaddrmsg *ifa,
 			    unsigned int flags)
 {
 	unsigned int i;
 
-	for (i = 0; i < ARRAY_SIZE(ifa_flag_data); i++) {
-		const struct ifa_flag_data_t* flag_data = &ifa_flag_data[i];
+	for (i = 0; i < ARRAY_SIZE(ifa_flag_names); i++) {
+		unsigned long mask = ifa_flag_names[i].value;
 
-		if (flag_data->mask == IFA_F_PERMANENT) {
-			if (!(flags & flag_data->mask))
+		if (mask == IFA_F_PERMANENT) {
+			if (!(flags & mask))
 				print_bool(PRINT_ANY,
 					   "dynamic", "dynamic ", true);
-		} else if (flags & flag_data->mask) {
-			if (flag_data->mask == IFA_F_SECONDARY &&
+		} else if (flags & mask) {
+			if (mask == IFA_F_SECONDARY &&
 			    ifa->ifa_family == AF_INET6) {
 				print_bool(PRINT_ANY,
 					   "temporary", "temporary ", true);
 			} else {
 				print_string(PRINT_FP, NULL,
-					     "%s ", flag_data->name);
+					     "%s ", ifa_flag_names[i].name);
 				print_bool(PRINT_JSON,
-					   flag_data->name, NULL, true);
+					   ifa_flag_names[i].name, NULL, true);
 			}
 		}
 
-		flags &= ~flag_data->mask;
+		flags &= ~mask;
 	}
 
 	if (flags) {
@@ -1427,31 +1212,37 @@ static void print_ifa_flags(FILE *fp, const struct ifaddrmsg *ifa,
 
 static int get_filter(const char *arg)
 {
-	bool inv = false;
-
-	if (arg[0] == '-') {
-		inv = true;
-		arg++;
-	}
+	unsigned int i;
 
 	/* Special cases */
 	if (strcmp(arg, "dynamic") == 0) {
-		inv = !inv;
-		arg = "permanent";
+		filter.flags &= ~IFA_F_PERMANENT;
+		filter.flagmask |= IFA_F_PERMANENT;
 	} else if (strcmp(arg, "primary") == 0) {
-		inv = !inv;
-		arg = "secondary";
+		filter.flags &= ~IFA_F_SECONDARY;
+		filter.flagmask |= IFA_F_SECONDARY;
+	} else if (*arg == '-') {
+		for (i = 0; i < ARRAY_SIZE(ifa_flag_names); i++) {
+			if (strcmp(arg + 1, ifa_flag_names[i].name))
+				continue;
+
+			filter.flags &= ifa_flag_names[i].value;
+			filter.flagmask |= ifa_flag_names[i].value;
+			return 0;
+		}
+
+		return -1;
+	} else {
+		for (i = 0; i < ARRAY_SIZE(ifa_flag_names); i++) {
+			if (strcmp(arg, ifa_flag_names[i].name))
+				continue;
+			filter.flags |= ifa_flag_names[i].value;
+			filter.flagmask |= ifa_flag_names[i].value;
+			return 0;
+		}
+		return -1;
 	}
 
-	const struct ifa_flag_data_t* flag_data = lookup_flag_data_by_name(arg);
-	if (flag_data == NULL)
-		return -1;
-
-	if (inv)
-		filter.flags &= ~flag_data->mask;
-	else
-		filter.flags |= flag_data->mask;
-	filter.flagmask |= flag_data->mask;
 	return 0;
 }
 
@@ -1470,7 +1261,8 @@ static int ifa_label_match_rta(int ifindex, const struct rtattr *rta)
 	return fnmatch(filter.label, label, 0);
 }
 
-int print_addrinfo(struct nlmsghdr *n, void *arg)
+int print_addrinfo(const struct sockaddr_nl *who, struct nlmsghdr *n,
+		   void *arg)
 {
 	FILE *fp = arg;
 	struct ifaddrmsg *ifa = NLMSG_DATA(n);
@@ -1686,7 +1478,7 @@ static int print_selected_addrinfo(struct ifinfomsg *ifi,
 			continue;
 
 		open_json_object(NULL);
-		print_addrinfo(n, fp);
+		print_addrinfo(NULL, n, fp);
 		close_json_object();
 	}
 	close_json_array(PRINT_JSON, NULL);
@@ -1699,7 +1491,8 @@ static int print_selected_addrinfo(struct ifinfomsg *ifi,
 }
 
 
-static int store_nlmsg(struct nlmsghdr *n, void *arg)
+static int store_nlmsg(const struct sockaddr_nl *who, struct nlmsghdr *n,
+		       void *arg)
 {
 	struct nlmsg_chain *lchain = (struct nlmsg_chain *)arg;
 	struct nlmsg_list *h;
@@ -1717,7 +1510,7 @@ static int store_nlmsg(struct nlmsghdr *n, void *arg)
 		lchain->head = h;
 	lchain->tail = h;
 
-	ll_remember_index(n, NULL);
+	ll_remember_index(who, n, NULL);
 	return 0;
 }
 
@@ -1760,7 +1553,8 @@ static int ipadd_dump_check_magic(void)
 	return 0;
 }
 
-static int save_nlmsg(struct nlmsghdr *n, void *arg)
+static int save_nlmsg(const struct sockaddr_nl *who, struct nlmsghdr *n,
+		       void *arg)
 {
 	int ret;
 
@@ -1773,15 +1567,15 @@ static int save_nlmsg(struct nlmsghdr *n, void *arg)
 	return ret == n->nlmsg_len ? 0 : ret;
 }
 
-static int show_handler(struct rtnl_ctrl_data *ctrl,
+static int show_handler(const struct sockaddr_nl *nl,
+			struct rtnl_ctrl_data *ctrl,
 			struct nlmsghdr *n, void *arg)
 {
 	struct ifaddrmsg *ifa = NLMSG_DATA(n);
 
 	open_json_object(NULL);
-	print_int(PRINT_ANY, "index", "if%d:", ifa->ifa_index);
-	print_nl();
-	print_addrinfo(n, stdout);
+	print_int(PRINT_ANY, "index", "if%d:\n", ifa->ifa_index);
+	print_addrinfo(NULL, n, stdout);
 	close_json_object();
 	return 0;
 }
@@ -1806,7 +1600,8 @@ static int ipaddr_showdump(void)
 	exit(err);
 }
 
-static int restore_handler(struct rtnl_ctrl_data *ctrl,
+static int restore_handler(const struct sockaddr_nl *nl,
+			   struct rtnl_ctrl_data *ctrl,
 			   struct nlmsghdr *n, void *arg)
 {
 	int ret;
@@ -1893,15 +1688,6 @@ static void ipaddr_filter(struct nlmsg_chain *linfo, struct nlmsg_chain *ainfo)
 	}
 }
 
-static int ipaddr_dump_filter(struct nlmsghdr *nlh, int reqlen)
-{
-	struct ifaddrmsg *ifa = NLMSG_DATA(nlh);
-
-	ifa->ifa_index = filter.ifindex;
-
-	return 0;
-}
-
 static int ipaddr_flush(void)
 {
 	int round = 0;
@@ -1912,8 +1698,7 @@ static int ipaddr_flush(void)
 	filter.flushe = sizeof(flushb);
 
 	while ((max_flush_loops == 0) || (round < max_flush_loops)) {
-		if (rtnl_addrdump_req(&rth, filter.family,
-				      ipaddr_dump_filter) < 0) {
+		if (rtnl_wilddump_request(&rth, filter.family, RTM_GETADDR) < 0) {
 			perror("Cannot send dump request");
 			exit(1);
 		}
@@ -1986,43 +1771,14 @@ static int iplink_filter_req(struct nlmsghdr *nlh, int reqlen)
 	return 0;
 }
 
-static int ipaddr_link_get(int index, struct nlmsg_chain *linfo)
-{
-	struct iplink_req req = {
-		.n.nlmsg_len = NLMSG_LENGTH(sizeof(struct ifinfomsg)),
-		.n.nlmsg_flags = NLM_F_REQUEST,
-		.n.nlmsg_type = RTM_GETLINK,
-		.i.ifi_family = filter.family,
-		.i.ifi_index = index,
-	};
-	__u32 filt_mask = RTEXT_FILTER_VF;
-	struct nlmsghdr *answer;
-
-	if (!show_stats)
-		filt_mask |= RTEXT_FILTER_SKIP_STATS;
-
-	addattr32(&req.n, sizeof(req), IFLA_EXT_MASK, filt_mask);
-
-	if (rtnl_talk(&rth, &req.n, &answer) < 0) {
-		perror("Cannot send link request");
-		return 1;
-	}
-
-	if (store_nlmsg(answer, linfo) < 0) {
-		fprintf(stderr, "Failed to process link information\n");
-		return 1;
-	}
-
-	return 0;
-}
-
 /* fills in linfo with link data and optionally ainfo with address info
  * caller can walk lists as desired and must call free_nlmsg_chain for
  * both when done
  */
-int ip_link_list(req_filter_fn_t filter_fn, struct nlmsg_chain *linfo)
+int ip_linkaddr_list(int family, req_filter_fn_t filter_fn,
+		     struct nlmsg_chain *linfo, struct nlmsg_chain *ainfo)
 {
-	if (rtnl_linkdump_req_filter_fn(&rth, preferred_family,
+	if (rtnl_wilddump_req_filter_fn(&rth, preferred_family, RTM_GETLINK,
 					filter_fn) < 0) {
 		perror("Cannot send dump request");
 		return 1;
@@ -2033,19 +1789,16 @@ int ip_link_list(req_filter_fn_t filter_fn, struct nlmsg_chain *linfo)
 		return 1;
 	}
 
-	return 0;
-}
+	if (ainfo) {
+		if (rtnl_wilddump_request(&rth, family, RTM_GETADDR) < 0) {
+			perror("Cannot send dump request");
+			return 1;
+		}
 
-static int ip_addr_list(struct nlmsg_chain *ainfo)
-{
-	if (rtnl_addrdump_req(&rth, filter.family, ipaddr_dump_filter) < 0) {
-		perror("Cannot send dump request");
-		return 1;
-	}
-
-	if (rtnl_dump_filter(&rth, store_nlmsg, ainfo) < 0) {
-		fprintf(stderr, "Dump terminated\n");
-		return 1;
+		if (rtnl_dump_filter(&rth, store_nlmsg, ainfo) < 0) {
+			fprintf(stderr, "Dump terminated\n");
+			return 1;
+		}
 	}
 
 	return 0;
@@ -2054,7 +1807,7 @@ static int ip_addr_list(struct nlmsg_chain *ainfo)
 static int ipaddr_list_flush_or_save(int argc, char **argv, int action)
 {
 	struct nlmsg_chain linfo = { NULL, NULL};
-	struct nlmsg_chain _ainfo = { NULL, NULL}, *ainfo = &_ainfo;
+	struct nlmsg_chain _ainfo = { NULL, NULL}, *ainfo = NULL;
 	struct nlmsg_list *l;
 	char *filter_dev = NULL;
 	int no_link = 0;
@@ -2062,6 +1815,7 @@ static int ipaddr_list_flush_or_save(int argc, char **argv, int action)
 	ipaddr_reset_filter(oneline, 0);
 	filter.showqueue = 1;
 	filter.family = preferred_family;
+	filter.group = -1;
 
 	if (action == IPADD_FLUSH) {
 		if (argc <= 0) {
@@ -2161,8 +1915,7 @@ static int ipaddr_list_flush_or_save(int argc, char **argv, int action)
 		if (ipadd_save_prep())
 			exit(1);
 
-		if (rtnl_addrdump_req(&rth, preferred_family,
-				      ipaddr_dump_filter) < 0) {
+		if (rtnl_wilddump_request(&rth, preferred_family, RTM_GETADDR) < 0) {
 			perror("Cannot send dump request");
 			exit(1);
 		}
@@ -2187,7 +1940,7 @@ static int ipaddr_list_flush_or_save(int argc, char **argv, int action)
 	 * the link device
 	 */
 	if (filter_dev && filter.group == -1 && do_link == 1) {
-		if (iplink_get(filter_dev, RTEXT_FILTER_VF) < 0) {
+		if (iplink_get(0, filter_dev, RTEXT_FILTER_VF) < 0) {
 			perror("Cannot send link get request");
 			delete_json_obj();
 			exit(1);
@@ -2196,23 +1949,19 @@ static int ipaddr_list_flush_or_save(int argc, char **argv, int action)
 		goto out;
 	}
 
-	if (filter.ifindex) {
-		if (ipaddr_link_get(filter.ifindex, &linfo) != 0)
-			goto out;
-	} else {
-		if (ip_link_list(iplink_filter_req, &linfo) != 0)
-			goto out;
-	}
-
 	if (filter.family != AF_PACKET) {
+		ainfo = &_ainfo;
+
 		if (filter.oneline)
 			no_link = 1;
-
-		if (ip_addr_list(ainfo) != 0)
-			goto out;
-
-		ipaddr_filter(&linfo, ainfo);
 	}
+
+	if (ip_linkaddr_list(filter.family, iplink_filter_req,
+			     &linfo, ainfo) != 0)
+		goto out;
+
+	if (filter.family != AF_PACKET)
+		ipaddr_filter(&linfo, ainfo);
 
 	for (l = linfo.head; l; l = l->next) {
 		struct nlmsghdr *n = &l->h;
@@ -2221,7 +1970,7 @@ static int ipaddr_list_flush_or_save(int argc, char **argv, int action)
 
 		open_json_object(NULL);
 		if (brief || !no_link)
-			res = print_linkinfo(n, stdout);
+			res = print_linkinfo(NULL, n, stdout);
 		if (res >= 0 && filter.family != AF_PACKET)
 			print_selected_addrinfo(ifi, ainfo->head, stdout);
 		if (res > 0 && !do_link && show_stats)
@@ -2231,7 +1980,8 @@ static int ipaddr_list_flush_or_save(int argc, char **argv, int action)
 	fflush(stdout);
 
 out:
-	free_nlmsg_chain(ainfo);
+	if (ainfo)
+		free_nlmsg_chain(ainfo);
 	free_nlmsg_chain(&linfo);
 	delete_json_obj();
 	return 0;
@@ -2281,7 +2031,7 @@ void ipaddr_get_vf_rate(int vfnum, int *min, int *max, const char *dev)
 		exit(1);
 	}
 
-	if (rtnl_linkdump_req(&rth, AF_UNSPEC) < 0) {
+	if (rtnl_wilddump_request(&rth, AF_UNSPEC, RTM_GETLINK) < 0) {
 		perror("Cannot send dump request");
 		exit(1);
 	}
@@ -2318,7 +2068,6 @@ void ipaddr_reset_filter(int oneline, int ifindex)
 	memset(&filter, 0, sizeof(filter));
 	filter.oneline = oneline;
 	filter.ifindex = ifindex;
-	filter.group = -1;
 }
 
 static int default_scope(inet_prefix *lcl)
@@ -2458,15 +2207,16 @@ static int ipaddr_modify(int cmd, int flags, int argc, char **argv)
 			preferred_lftp = *argv;
 			if (set_lifetime(&preferred_lft, *argv))
 				invarg("preferred_lft value", *argv);
-		} else if (lookup_flag_data_by_name(*argv)) {
-			const struct ifa_flag_data_t* flag_data = lookup_flag_data_by_name(*argv);
-			if (flag_data->readonly) {
-				fprintf(stderr, "Warning: %s option is not mutable from userspace\n", flag_data->name);
-			} else if (flag_data->v6only && req.ifa.ifa_family != AF_INET6) {
-				fprintf(stderr, "Warning: %s option can be set only for IPv6 addresses\n", flag_data->name);
-			} else {
-				ifa_flags |= flag_data->mask;
-			}
+		} else if (strcmp(*argv, "home") == 0) {
+			ifa_flags |= IFA_F_HOMEADDRESS;
+		} else if (strcmp(*argv, "nodad") == 0) {
+			ifa_flags |= IFA_F_NODAD;
+		} else if (strcmp(*argv, "mngtmpaddr") == 0) {
+			ifa_flags |= IFA_F_MANAGETEMPADDR;
+		} else if (strcmp(*argv, "noprefixroute") == 0) {
+			ifa_flags |= IFA_F_NOPREFIXROUTE;
+		} else if (strcmp(*argv, "autojoin") == 0) {
+			ifa_flags |= IFA_F_MCAUTOJOIN;
 		} else {
 			if (strcmp(*argv, "local") == 0)
 				NEXT_ARG();
