@@ -32,7 +32,7 @@
 #ifndef IPPROTO_SCTP
 # define IPPROTO_SCTP	132
 #endif
-#ifndef IPPROTO_DCCP
+#ifndef IPPPROTO_DCCP
 # define IPPROTO_DCCP	33
 #endif
 
