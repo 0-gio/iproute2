@@ -18,8 +18,8 @@ DEFINES+= -DNO_SHARED_LIBS
 endif
 
 #options if you have a bind>=4.9.4 libresolv (or, maybe, glibc)
-LDLIBS=-lresolv
-ADDLIB=
+#	LDLIBS=-lresolv
+#	ADDLIB=
 
 #options for decnet
 ADDLIB+=dnet_ntop.o dnet_pton.o
@@ -27,17 +27,23 @@ ADDLIB+=dnet_ntop.o dnet_pton.o
 #options for ipx
 ADDLIB+=ipx_ntop.o ipx_pton.o
 
-CC = gcc
 HOSTCC = gcc
-CCOPTS = -D_GNU_SOURCE -O2 -Wstrict-prototypes -Wall
-CFLAGS = $(CCOPTS) -I../include $(DEFINES)
+CCOPTS = -D_GNU_SOURCE -Os -Wstrict-prototypes -Wall
+CFLAGS = $(CCOPTS) $(EXTRACFLAGS) -isystem $(KERNEL_INCLUDE) -I../include $(DEFINES)
 YACCFLAGS = -d -t -v
 
-LDLIBS += -L../lib -lnetlink -lutil
-
-SUBDIRS=lib ip tc misc netem genl
+SUBDIRS=lib ip tc # misc netem genl
 
 LIBNETLINK=../lib/libnetlink.a ../lib/libutil.a
+LDLIBS += $(LIBNETLINK)
+
+IPTABLES_INCLUDE = $(IPTABLES_DIR)/include
+IPTABLES_LIBS = $(IPTABLES_DIR)/iptables/.libs
+export IPTL = -L$(IPTABLES_LIBS)
+export CFLAGS += -I$(IPTABLES_INCLUDE)
+
+IPROUTE2_HDRS= \
+	include/libnetlink.h
 
 all: Config
 	@set -e; \
@@ -45,7 +51,7 @@ all: Config
 	do $(MAKE) $(MFLAGS) -C $$i; done
 
 Config:
-	sh configure $(KERNEL_INCLUDE)
+	sh configure $(IPTABLES_INCLUDE)
 
 install: all
 	install -m 0755 -d $(DESTDIR)$(SBINDIR)
@@ -78,12 +84,19 @@ clean:
 	@for i in $(SUBDIRS) doc; \
 	do $(MAKE) $(MFLAGS) -C $$i clean; done
 
-clobber: clean
+clobber:
+	touch Config
+	$(MAKE) $(MFLAGS) clean
 	rm -f Config
 
 distclean: clobber
 
 cscope:
 	cscope -b -q -R -Iinclude -sip -slib -smisc -snetem -stc
+
+stage: $(IPROUTE2_HDRS)
+	@mkdir -p $(STAGEDIR)/usr/include
+	install -m 644 $(foreach h,$^,$(h)) $(STAGEDIR)/usr/include
+	@touch $@
 
 .EXPORT_ALL_VARIABLES:
