@@ -30,11 +30,9 @@
 
 static void explain(void)
 {
-	fprintf(stderr,
-		"Usage: ... pie [ limit PACKETS ] [ target TIME ]\n"
-		"               [ tupdate TIME ] [ alpha ALPHA ] [ beta BETA ]\n"
-		"               [ bytemode | nobytemode ] [ ecn | noecn ]\n"
-		"               [ dq_rate_estimator | no_dq_rate_estimator ]\n");
+	fprintf(stderr, "Usage: ... pie [ limit PACKETS ][ target TIME us]\n");
+	fprintf(stderr, "              [ tupdate TIME us][ alpha ALPHA ]");
+	fprintf(stderr, "[beta BETA ][bytemode | nobytemode][ecn | noecn ]\n");
 }
 
 #define ALPHA_MAX 32
@@ -50,7 +48,6 @@ static int pie_parse_opt(struct qdisc_util *qu, int argc, char **argv,
 	unsigned int beta    = 0;
 	int ecn = -1;
 	int bytemode = -1;
-	int dq_rate_estimator = -1;
 	struct rtattr *tail;
 
 	while (argc > 0) {
@@ -94,10 +91,6 @@ static int pie_parse_opt(struct qdisc_util *qu, int argc, char **argv,
 			bytemode = 1;
 		} else if (strcmp(*argv, "nobytemode") == 0) {
 			bytemode = 0;
-		} else if (strcmp(*argv, "dq_rate_estimator") == 0) {
-			dq_rate_estimator = 1;
-		} else if (strcmp(*argv, "no_dq_rate_estimator") == 0) {
-			dq_rate_estimator = 0;
 		} else if (strcmp(*argv, "help") == 0) {
 			explain();
 			return -1;
@@ -126,9 +119,6 @@ static int pie_parse_opt(struct qdisc_util *qu, int argc, char **argv,
 	if (bytemode != -1)
 		addattr_l(n, 1024, TCA_PIE_BYTEMODE, &bytemode,
 			  sizeof(bytemode));
-	if (dq_rate_estimator != -1)
-		addattr_l(n, 1024, TCA_PIE_DQ_RATE_ESTIMATOR,
-			  &dq_rate_estimator, sizeof(dq_rate_estimator));
 
 	addattr_nest_end(n, tail);
 	return 0;
@@ -144,7 +134,6 @@ static int pie_print_opt(struct qdisc_util *qu, FILE *f, struct rtattr *opt)
 	unsigned int beta;
 	unsigned int ecn;
 	unsigned int bytemode;
-	unsigned int dq_rate_estimator;
 
 	SPRINT_BUF(b1);
 
@@ -156,53 +145,40 @@ static int pie_print_opt(struct qdisc_util *qu, FILE *f, struct rtattr *opt)
 	if (tb[TCA_PIE_LIMIT] &&
 	    RTA_PAYLOAD(tb[TCA_PIE_LIMIT]) >= sizeof(__u32)) {
 		limit = rta_getattr_u32(tb[TCA_PIE_LIMIT]);
-		print_uint(PRINT_ANY, "limit", "limit %up ", limit);
+		fprintf(f, "limit %up ", limit);
 	}
 	if (tb[TCA_PIE_TARGET] &&
 	    RTA_PAYLOAD(tb[TCA_PIE_TARGET]) >= sizeof(__u32)) {
 		target = rta_getattr_u32(tb[TCA_PIE_TARGET]);
-		print_uint(PRINT_JSON, "target", NULL, target);
-		print_string(PRINT_FP, NULL, "target %s ",
-			     sprint_time(target, b1));
+		fprintf(f, "target %s ", sprint_time(target, b1));
 	}
 	if (tb[TCA_PIE_TUPDATE] &&
 	    RTA_PAYLOAD(tb[TCA_PIE_TUPDATE]) >= sizeof(__u32)) {
 		tupdate = rta_getattr_u32(tb[TCA_PIE_TUPDATE]);
-		print_uint(PRINT_JSON, "tupdate", NULL, tupdate);
-		print_string(PRINT_FP, NULL, "tupdate %s ",
-			     sprint_time(tupdate, b1));
+		fprintf(f, "tupdate %s ", sprint_time(tupdate, b1));
 	}
 	if (tb[TCA_PIE_ALPHA] &&
 	    RTA_PAYLOAD(tb[TCA_PIE_ALPHA]) >= sizeof(__u32)) {
 		alpha = rta_getattr_u32(tb[TCA_PIE_ALPHA]);
-		print_uint(PRINT_ANY, "alpha", "alpha %u ", alpha);
+		fprintf(f, "alpha %u ", alpha);
 	}
 	if (tb[TCA_PIE_BETA] &&
 	    RTA_PAYLOAD(tb[TCA_PIE_BETA]) >= sizeof(__u32)) {
 		beta = rta_getattr_u32(tb[TCA_PIE_BETA]);
-		print_uint(PRINT_ANY, "beta", "beta %u ", beta);
+		fprintf(f, "beta %u ", beta);
 	}
 
 	if (tb[TCA_PIE_ECN] && RTA_PAYLOAD(tb[TCA_PIE_ECN]) >= sizeof(__u32)) {
 		ecn = rta_getattr_u32(tb[TCA_PIE_ECN]);
 		if (ecn)
-			print_bool(PRINT_ANY, "ecn", "ecn ", true);
+			fprintf(f, "ecn ");
 	}
 
 	if (tb[TCA_PIE_BYTEMODE] &&
 	    RTA_PAYLOAD(tb[TCA_PIE_BYTEMODE]) >= sizeof(__u32)) {
 		bytemode = rta_getattr_u32(tb[TCA_PIE_BYTEMODE]);
 		if (bytemode)
-			print_bool(PRINT_ANY, "bytemode", "bytemode ", true);
-	}
-
-	if (tb[TCA_PIE_DQ_RATE_ESTIMATOR] &&
-	    RTA_PAYLOAD(tb[TCA_PIE_DQ_RATE_ESTIMATOR]) >= sizeof(__u32)) {
-		dq_rate_estimator =
-				rta_getattr_u32(tb[TCA_PIE_DQ_RATE_ESTIMATOR]);
-		if (dq_rate_estimator)
-			print_bool(PRINT_ANY, "dq_rate_estimator",
-				   "dq_rate_estimator ", true);
+			fprintf(f, "bytemode ");
 	}
 
 	return 0;
@@ -213,8 +189,6 @@ static int pie_print_xstats(struct qdisc_util *qu, FILE *f,
 {
 	struct tc_pie_xstats *st;
 
-	SPRINT_BUF(b1);
-
 	if (xstats == NULL)
 		return 0;
 
@@ -222,24 +196,13 @@ static int pie_print_xstats(struct qdisc_util *qu, FILE *f,
 		return -1;
 
 	st = RTA_DATA(xstats);
-
-	/* prob is returned as a fracion of maximum integer value */
-	print_float(PRINT_ANY, "prob", "  prob %lg",
-		    (double)st->prob / (double)UINT64_MAX);
-	print_uint(PRINT_JSON, "delay", NULL, st->delay);
-	print_string(PRINT_FP, NULL, " delay %s", sprint_time(st->delay, b1));
-
-	if (st->dq_rate_estimating)
-		print_uint(PRINT_ANY, "avg_dq_rate", " avg_dq_rate %u",
-			   st->avg_dq_rate);
-
-	print_nl();
-	print_uint(PRINT_ANY, "pkts_in", "  pkts_in %u", st->packets_in);
-	print_uint(PRINT_ANY, "overlimit", " overlimit %u", st->overlimit);
-	print_uint(PRINT_ANY, "dropped", " dropped %u", st->dropped);
-	print_uint(PRINT_ANY, "maxq", " maxq %u", st->maxq);
-	print_uint(PRINT_ANY, "ecn_mark", " ecn_mark %u", st->ecn_mark);
-
+	/*prob is returned as a fracion of maximum integer value */
+	fprintf(f, "prob %f delay %uus avg_dq_rate %u\n",
+		(double)st->prob / (double)0xffffffff, st->delay,
+		st->avg_dq_rate);
+	fprintf(f, "pkts_in %u overlimit %u dropped %u maxq %u ecn_mark %u\n",
+		st->packets_in, st->overlimit, st->dropped, st->maxq,
+		st->ecn_mark);
 	return 0;
 
 }

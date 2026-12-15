@@ -29,7 +29,7 @@
 #include <getopt.h>
 
 #include <json_writer.h>
-#include "version.h"
+#include <SNAPSHOT.h>
 #include "utils.h"
 
 int dump_zeros;
@@ -114,7 +114,7 @@ static int match(const char *id)
 		return 1;
 
 	for (i = 0; i < npatterns; i++) {
-		if (!fnmatch(patterns[i], id, FNM_CASEFOLD))
+		if (!fnmatch(patterns[i], id, 0))
 			return 1;
 	}
 	return 0;
@@ -136,24 +136,20 @@ static void load_good_table(FILE *fp)
 			buf[strlen(buf)-1] = 0;
 			if (info_source[0] && strcmp(info_source, buf+1))
 				source_mismatch = 1;
-			strlcpy(info_source, buf + 1, sizeof(info_source));
+			info_source[0] = 0;
+			strncat(info_source, buf+1, sizeof(info_source)-1);
 			continue;
 		}
 		/* idbuf is as big as buf, so this is safe */
 		nr = sscanf(buf, "%s%llu%lg", idbuf, &val, &rate);
-		if (nr < 2) {
-			fprintf(stderr, "%s:%d: error parsing history file\n",
-				__FILE__, __LINE__);
-			exit(-2);
-		}
+		if (nr < 2)
+			abort();
 		if (nr < 3)
 			rate = 0;
 		if (useless_number(idbuf))
 			continue;
-		if ((n = malloc(sizeof(*n))) == NULL) {
-			perror("nstat: malloc");
-			exit(-1);
-		}
+		if ((n = malloc(sizeof(*n))) == NULL)
+			abort();
 		n->id = strdup(idbuf);
 		n->val = val;
 		n->rate = rate;
@@ -181,24 +177,19 @@ static int count_spaces(const char *line)
 
 static void load_ugly_table(FILE *fp)
 {
-	char *buf = NULL;
-	size_t buflen = 0;
-	ssize_t nread;
+	char buf[2048];
 	struct nstat_ent *db = NULL;
 	struct nstat_ent *n;
 
-	while ((nread = getline(&buf, &buflen, fp)) != -1) {
+	while (fgets(buf, sizeof(buf), fp) != NULL) {
 		char idbuf[4096];
 		int  off;
 		char *p;
 		int count1, count2, skip = 0;
 
 		p = strchr(buf, ':');
-		if (!p) {
-			fprintf(stderr, "%s:%d: error parsing history file\n",
-				__FILE__, __LINE__);
-			exit(-2);
-		}
+		if (!p)
+			abort();
 		count1 = count_spaces(buf);
 		*p = 0;
 		idbuf[0] = 0;
@@ -218,10 +209,8 @@ static void load_ugly_table(FILE *fp)
 				strncat(idbuf, p, sizeof(idbuf) - off - 1);
 			}
 			n = malloc(sizeof(*n));
-			if (!n) {
-				perror("nstat: malloc");
-				exit(-1);
-			}
+			if (!n)
+				abort();
 			n->id = strdup(idbuf);
 			n->rate = 0;
 			n->next = db;
@@ -229,28 +218,18 @@ static void load_ugly_table(FILE *fp)
 			p = next;
 		}
 		n = db;
-		nread = getline(&buf, &buflen, fp);
-		if (nread == -1) {
-			fprintf(stderr, "%s:%d: error parsing history file\n",
-				__FILE__, __LINE__);
-			exit(-2);
-		}
+		if (fgets(buf, sizeof(buf), fp) == NULL)
+			abort();
 		count2 = count_spaces(buf);
 		if (count2 > count1)
 			skip = count2 - count1;
 		do {
 			p = strrchr(buf, ' ');
-			if (!p) {
-				fprintf(stderr, "%s:%d: error parsing history file\n",
-					__FILE__, __LINE__);
-				exit(-2);
-			}
+			if (!p)
+				abort();
 			*p = 0;
-			if (sscanf(p+1, "%llu", &n->val) != 1) {
-				fprintf(stderr, "%s:%d: error parsing history file\n",
-					__FILE__, __LINE__);
-				exit(-2);
-			}
+			if (sscanf(p+1, "%llu", &n->val) != 1)
+				abort();
 			/* Trick to skip "dummy" trailing ICMP MIB in 2.4 */
 			if (skip)
 				skip--;
@@ -258,7 +237,6 @@ static void load_ugly_table(FILE *fp)
 				n = n->next;
 		} while (p > buf + off + 2);
 	}
-	free(buf);
 
 	while (db) {
 		n = db;
@@ -546,18 +524,18 @@ static void usage(void) __attribute__((noreturn));
 static void usage(void)
 {
 	fprintf(stderr,
-		"Usage: nstat [OPTION] [ PATTERN [ PATTERN ] ]\n"
-		"   -h, --help          this message\n"
-		"   -a, --ignore        ignore history\n"
-		"   -d, --scan=SECS     sample every statistics every SECS\n"
-		"   -j, --json          format output in JSON\n"
-		"   -n, --nooutput      do history only\n"
-		"   -p, --pretty        pretty print\n"
-		"   -r, --reset         reset history\n"
-		"   -s, --noupdate      don't update history\n"
-		"   -t, --interval=SECS report average over the last SECS\n"
-		"   -V, --version       output version information\n"
-		"   -z, --zeros         show entries with zero activity\n");
+"Usage: nstat [OPTION] [ PATTERN [ PATTERN ] ]\n"
+"   -h, --help           this message\n"
+"   -a, --ignore         ignore history\n"
+"   -d, --scan=SECS      sample every statistics every SECS\n"
+"   -j, --json           format output in JSON\n"
+"   -n, --nooutput       do history only\n"
+"   -p, --pretty         pretty print\n"
+"   -r, --reset          reset history\n"
+"   -s, --noupdate       don't update history\n"
+"   -t, --interval=SECS  report average over the last SECS\n"
+"   -V, --version        output version information\n"
+"   -z, --zeros          show entries with zero activity\n");
 	exit(-1);
 }
 
@@ -620,7 +598,7 @@ int main(int argc, char *argv[])
 			break;
 		case 'v':
 		case 'V':
-			printf("nstat utility, iproute2-%s\n", version);
+			printf("nstat utility, iproute2-ss%s\n", SNAPSHOT);
 			exit(0);
 		case 'h':
 		case '?':
