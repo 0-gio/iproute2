@@ -1,4 +1,3 @@
-/* SPDX-License-Identifier: GPL-2.0 */
 #ifndef __LIBGENL_H__
 #define __LIBGENL_H__
 
@@ -21,9 +20,8 @@ struct {								\
 	},								\
 }
 
-int genl_add_mcast_grp(struct rtnl_handle *grth, __u16 genl_family, const char *group);
-int genl_resolve_family(struct rtnl_handle *grth, const char *family);
-int genl_init_handle(struct rtnl_handle *grth, const char *family,
-		     int *genl_family);
+extern int genl_resolve_family(struct rtnl_handle *grth, const char *family);
+extern int genl_init_handle(struct rtnl_handle *grth, const char *family,
+			    int *genl_family);
 
 #endif /* __LIBGENL_H__ */

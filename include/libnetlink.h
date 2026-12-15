@@ -1,4 +1,3 @@
-/* SPDX-License-Identifier: GPL-2.0 */
 #ifndef __LIBNETLINK_H__
 #define __LIBNETLINK_H__ 1
 
@@ -11,7 +10,6 @@
 #include <linux/if_addr.h>
 #include <linux/neighbour.h>
 #include <linux/netconf.h>
-#include <arpa/inet.h>
 
 struct rtnl_handle {
 	int			fd;
@@ -22,19 +20,7 @@ struct rtnl_handle {
 	int			proto;
 	FILE		       *dump_fp;
 #define RTNL_HANDLE_F_LISTEN_ALL_NSID		0x01
-#define RTNL_HANDLE_F_SUPPRESS_NLERR		0x02
-#define RTNL_HANDLE_F_STRICT_CHK		0x04
 	int			flags;
-};
-
-struct nlmsg_list {
-	struct nlmsg_list *next;
-	struct nlmsghdr   h;
-};
-
-struct nlmsg_chain {
-	struct nlmsg_list *head;
-	struct nlmsg_list *tail;
 };
 
 extern int rcvbuf;
@@ -45,50 +31,21 @@ int rtnl_open(struct rtnl_handle *rth, unsigned int subscriptions)
 int rtnl_open_byproto(struct rtnl_handle *rth, unsigned int subscriptions,
 			     int protocol)
 	__attribute__((warn_unused_result));
-int rtnl_add_nl_group(struct rtnl_handle *rth, unsigned int group)
-	__attribute__((warn_unused_result));
+
 void rtnl_close(struct rtnl_handle *rth);
-void rtnl_set_strict_dump(struct rtnl_handle *rth);
+int rtnl_wilddump_request(struct rtnl_handle *rth, int fam, int type)
+	__attribute__((warn_unused_result));
+int rtnl_wilddump_req_filter(struct rtnl_handle *rth, int fam, int type,
+				    __u32 filt_mask)
+	__attribute__((warn_unused_result));
 
 typedef int (*req_filter_fn_t)(struct nlmsghdr *nlh, int reqlen);
 
-int rtnl_addrdump_req(struct rtnl_handle *rth, int family,
-		      req_filter_fn_t filter_fn)
-	__attribute__((warn_unused_result));
-int rtnl_addrlbldump_req(struct rtnl_handle *rth, int family)
-	__attribute__((warn_unused_result));
-int rtnl_routedump_req(struct rtnl_handle *rth, int family,
-		       req_filter_fn_t filter_fn)
-	__attribute__((warn_unused_result));
-int rtnl_ruledump_req(struct rtnl_handle *rth, int family)
-	__attribute__((warn_unused_result));
-int rtnl_neighdump_req(struct rtnl_handle *rth, int family,
-		       req_filter_fn_t filter_fn)
-	__attribute__((warn_unused_result));
-int rtnl_neightbldump_req(struct rtnl_handle *rth, int family)
-	__attribute__((warn_unused_result));
-int rtnl_mdbdump_req(struct rtnl_handle *rth, int family)
-	__attribute__((warn_unused_result));
-int rtnl_brvlandump_req(struct rtnl_handle *rth, int family, __u32 dump_flags)
-	__attribute__((warn_unused_result));
-int rtnl_netconfdump_req(struct rtnl_handle *rth, int family)
-	__attribute__((warn_unused_result));
-
-int rtnl_linkdump_req(struct rtnl_handle *rth, int fam)
-	__attribute__((warn_unused_result));
-int rtnl_linkdump_req_filter(struct rtnl_handle *rth, int fam, __u32 filt_mask)
-	__attribute__((warn_unused_result));
-
-int rtnl_linkdump_req_filter_fn(struct rtnl_handle *rth, int fam,
+int rtnl_wilddump_req_filter_fn(struct rtnl_handle *rth, int fam, int type,
 				req_filter_fn_t fn)
 	__attribute__((warn_unused_result));
-int rtnl_fdb_linkdump_req_filter_fn(struct rtnl_handle *rth,
-				    req_filter_fn_t filter_fn)
-	__attribute__((warn_unused_result));
-int rtnl_nsiddump_req_filter_fn(struct rtnl_handle *rth, int family,
-				req_filter_fn_t filter_fn)
-	__attribute__((warn_unused_result));
-int rtnl_statsdump_req_filter(struct rtnl_handle *rth, int fam, __u32 filt_mask)
+int rtnl_wilddump_stats_req_filter(struct rtnl_handle *rth, int fam, int type,
+				   __u32 filt_mask)
 	__attribute__((warn_unused_result));
 int rtnl_dump_request(struct rtnl_handle *rth, int type, void *req,
 			     int len)
@@ -96,83 +53,37 @@ int rtnl_dump_request(struct rtnl_handle *rth, int type, void *req,
 int rtnl_dump_request_n(struct rtnl_handle *rth, struct nlmsghdr *n)
 	__attribute__((warn_unused_result));
 
-int rtnl_nexthopdump_req(struct rtnl_handle *rth, int family,
-			 req_filter_fn_t filter_fn)
-	__attribute__((warn_unused_result));
-int rtnl_nexthop_bucket_dump_req(struct rtnl_handle *rth, int family,
-				 req_filter_fn_t filter_fn)
-	__attribute__((warn_unused_result));
-
 struct rtnl_ctrl_data {
 	int	nsid;
 };
 
-typedef int (*rtnl_filter_t)(struct nlmsghdr *n, void *);
+typedef int (*rtnl_filter_t)(const struct sockaddr_nl *,
+			     struct nlmsghdr *n, void *);
 
-/**
- * rtnl error handler called from
- *      rtnl_dump_done()
- *      rtnl_dump_error()
- *
- * Return value is a bitmask of the following values:
- * RTNL_LET_NLERR
- *      error handled as usual
- * RTNL_SUPPRESS_NLMSG_DONE_NLERR
- *      error in nlmsg_type == NLMSG_DONE will be suppressed
- * RTNL_SUPPRESS_NLMSG_ERROR_NLERR
- *      error in nlmsg_type == NLMSG_ERROR will be suppressed
- *      and nlmsg will be skipped
- * RTNL_SUPPRESS_NLERR - suppress error in both previous cases
- */
-#define RTNL_LET_NLERR				0x01
-#define RTNL_SUPPRESS_NLMSG_DONE_NLERR		0x02
-#define RTNL_SUPPRESS_NLMSG_ERROR_NLERR		0x04
-#define RTNL_SUPPRESS_NLERR			0x06
-typedef int (*rtnl_err_hndlr_t)(struct nlmsghdr *n, void *);
-
-typedef int (*rtnl_listen_filter_t)(struct rtnl_ctrl_data *,
+typedef int (*rtnl_listen_filter_t)(const struct sockaddr_nl *,
+				    struct rtnl_ctrl_data *,
 				    struct nlmsghdr *n, void *);
-
-typedef int (*nl_ext_ack_fn_t)(const char *errmsg, uint32_t off,
-			       const struct nlmsghdr *inner_nlh);
 
 struct rtnl_dump_filter_arg {
 	rtnl_filter_t filter;
 	void *arg1;
-	rtnl_err_hndlr_t errhndlr;
-	void *arg2;
 	__u16 nc_flags;
 };
 
+int rtnl_dump_filter_l(struct rtnl_handle *rth,
+			      const struct rtnl_dump_filter_arg *arg);
 int rtnl_dump_filter_nc(struct rtnl_handle *rth,
 			rtnl_filter_t filter,
 			void *arg, __u16 nc_flags);
 #define rtnl_dump_filter(rth, filter, arg) \
 	rtnl_dump_filter_nc(rth, filter, arg, 0)
-int rtnl_dump_filter_errhndlr_nc(struct rtnl_handle *rth,
-				 rtnl_filter_t filter,
-				 void *arg1,
-				 rtnl_err_hndlr_t errhndlr,
-				 void *arg2,
-				 __u16 nc_flags);
-#define rtnl_dump_filter_errhndlr(rth, filter, farg, errhndlr, earg) \
-	rtnl_dump_filter_errhndlr_nc(rth, filter, farg, errhndlr, earg, 0)
-
 int rtnl_talk(struct rtnl_handle *rtnl, struct nlmsghdr *n,
-	      struct nlmsghdr **answer)
-	__attribute__((warn_unused_result));
-int rtnl_talk_iov(struct rtnl_handle *rtnl, struct iovec *iovec, size_t iovlen,
-		  struct nlmsghdr **answer)
-	__attribute__((warn_unused_result));
-int rtnl_talk_suppress_rtnl_errmsg(struct rtnl_handle *rtnl, struct nlmsghdr *n,
-				   struct nlmsghdr **answer)
+	      struct nlmsghdr *answer, size_t len)
 	__attribute__((warn_unused_result));
 int rtnl_send(struct rtnl_handle *rth, const void *buf, int)
 	__attribute__((warn_unused_result));
 int rtnl_send_check(struct rtnl_handle *rth, const void *buf, int)
 	__attribute__((warn_unused_result));
-int nl_dump_ext_ack(const struct nlmsghdr *nlh, nl_ext_ack_fn_t errfn);
-int nl_dump_ext_ack_done(const struct nlmsghdr *nlh, int error);
 
 int addattr(struct nlmsghdr *n, int maxlen, int type);
 int addattr8(struct nlmsghdr *n, int maxlen, int type, __u8 data);
@@ -199,6 +110,8 @@ int rta_addattr_l(struct rtattr *rta, int maxlen, int type,
 int parse_rtattr(struct rtattr *tb[], int max, struct rtattr *rta, int len);
 int parse_rtattr_flags(struct rtattr *tb[], int max, struct rtattr *rta,
 			      int len, unsigned short flags);
+int parse_rtattr_byindex(struct rtattr *tb[], int max,
+			 struct rtattr *rta, int len);
 struct rtattr *parse_rtattr_one(int type, struct rtattr *rta, int len);
 int __parse_rtattr_nested_compat(struct rtattr *tb[], int max, struct rtattr *rta, int len);
 
@@ -210,8 +123,7 @@ int rta_nest_end(struct rtattr *rta, struct rtattr *nest);
 				    RTA_ALIGN((rta)->rta_len)))
 
 #define parse_rtattr_nested(tb, max, rta) \
-	(parse_rtattr_flags((tb), (max), RTA_DATA(rta), RTA_PAYLOAD(rta), \
-			    NLA_F_NESTED))
+	(parse_rtattr((tb), (max), RTA_DATA(rta), RTA_PAYLOAD(rta)))
 
 #define parse_rtattr_one_nested(type, rta) \
 	(parse_rtattr_one(type, RTA_DATA(rta), RTA_PAYLOAD(rta)))
@@ -228,34 +140,15 @@ static inline __u16 rta_getattr_u16(const struct rtattr *rta)
 {
 	return *(__u16 *)RTA_DATA(rta);
 }
-static inline __be16 rta_getattr_be16(const struct rtattr *rta)
-{
-	return ntohs(rta_getattr_u16(rta));
-}
 static inline __u32 rta_getattr_u32(const struct rtattr *rta)
 {
 	return *(__u32 *)RTA_DATA(rta);
-}
-static inline __be32 rta_getattr_be32(const struct rtattr *rta)
-{
-	return ntohl(rta_getattr_u32(rta));
 }
 static inline __u64 rta_getattr_u64(const struct rtattr *rta)
 {
 	__u64 tmp;
 
 	memcpy(&tmp, RTA_DATA(rta), sizeof(__u64));
-	return tmp;
-}
-static inline __s32 rta_getattr_s32(const struct rtattr *rta)
-{
-	return *(__s32 *)RTA_DATA(rta);
-}
-static inline __s64 rta_getattr_s64(const struct rtattr *rta)
-{
-	__s64 tmp;
-
-	memcpy(&tmp, RTA_DATA(rta), sizeof(tmp));
 	return tmp;
 }
 static inline const char *rta_getattr_str(const struct rtattr *rta)
@@ -317,20 +210,8 @@ int rtnl_from_file(FILE *, rtnl_listen_filter_t handler,
 	((struct rtattr *)(((char *)(r)) + NLMSG_ALIGN(sizeof(struct if_stats_msg))))
 #endif
 
-#ifndef BRVLAN_RTA
-#define BRVLAN_RTA(r) \
-	((struct rtattr *)(((char *)(r)) + NLMSG_ALIGN(sizeof(struct br_vlan_msg))))
-#endif
-
 /* User defined nlmsg_type which is used mostly for logging netlink
  * messages from dump file */
 #define NLMSG_TSTAMP	15
-
-#define rtattr_for_each_nested(attr, nest) \
-	for ((attr) = (void *)RTA_DATA(nest); \
-	     RTA_OK(attr, RTA_PAYLOAD(nest) - ((char *)(attr) - (char *)RTA_DATA((nest)))); \
-	     (attr) = RTA_TAIL((attr)))
-
-void nl_print_policy(const struct rtattr *attr, FILE *fp);
 
 #endif /* __LIBNETLINK_H__ */
