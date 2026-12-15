@@ -1,6 +1,6 @@
 #!/bin/sh
 
-. lib/generic.sh
+source lib/generic.sh
 
 TUNNEL_NAME="tunnel_test_ip"
 

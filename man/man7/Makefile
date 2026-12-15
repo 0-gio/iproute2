@@ -1,5 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0
-MAN7PAGES = $(wildcard *.7)
+MAN7PAGES = tc-hfsc.7
 
 all:
 

@@ -42,54 +42,22 @@ static void yyerror(char *s)
 %nonassoc '!'
 
 %%
-applet: exprlist
+applet: null expr
         {
-                *yy_ret = $1;
-                $$ = $1;
+                *yy_ret = $2;
+                $$ = $2;
         }
         | null
         ;
-
 null:   /* NOTHING */ { $$ = NULL; }
         ;
-
-exprlist: expr
-        | '!' expr
+expr:	DCOND HOSTCOND
         {
-                $$ = alloc_node(SSF_NOT, $2);
+		$$ = alloc_node(SSF_DCOND, $2);
         }
-        | exprlist '|' expr
+        | SCOND HOSTCOND
         {
-                $$ = alloc_node(SSF_OR, $1);
-                $$->post = $3;
-        }
-        | exprlist '&' expr
-        {
-                $$ = alloc_node(SSF_AND, $1);
-                $$->post = $3;
-        }
-        | exprlist expr
-        {
-                $$ = alloc_node(SSF_AND, $1);
-                $$->post = $2;
-        }
-        ;
-
-eq:	'='
-	| /* nothing */
-	;
-
-expr:	'(' exprlist ')'
-	{
-		$$ = $2;
-	}
-	| DCOND eq HOSTCOND
-        {
-		$$ = alloc_node(SSF_DCOND, $3);
-        }
-        | SCOND eq HOSTCOND
-        {
-		$$ = alloc_node(SSF_SCOND, $3);
+		$$ = alloc_node(SSF_SCOND, $2);
         }
         | DPORT GEQ HOSTCOND
         {
@@ -107,7 +75,7 @@ expr:	'(' exprlist ')'
         {
                 $$ = alloc_node(SSF_NOT, alloc_node(SSF_D_GE, $3));
         }
-        | DPORT eq HOSTCOND
+        | DPORT '=' HOSTCOND
         {
 		$$ = alloc_node(SSF_DCOND, $3);
         }
@@ -132,7 +100,7 @@ expr:	'(' exprlist ')'
         {
                 $$ = alloc_node(SSF_NOT, alloc_node(SSF_S_GE, $3));
         }
-        | SPORT eq HOSTCOND
+        | SPORT '=' HOSTCOND
         {
 		$$ = alloc_node(SSF_SCOND, $3);
         }
@@ -140,7 +108,7 @@ expr:	'(' exprlist ')'
         {
 		$$ = alloc_node(SSF_NOT, alloc_node(SSF_SCOND, $3));
         }
-        | DEVNAME eq DEVCOND
+        | DEVNAME '=' DEVCOND
         {
 		$$ = alloc_node(SSF_DEVCOND, $3);
         }
@@ -148,7 +116,7 @@ expr:	'(' exprlist ')'
         {
 		$$ = alloc_node(SSF_NOT, alloc_node(SSF_DEVCOND, $3));
         }
-        | FWMARK eq MARKMASK
+        | FWMARK '=' MARKMASK
         {
                 $$ = alloc_node(SSF_MARKMASK, $3);
         }
@@ -159,6 +127,30 @@ expr:	'(' exprlist ')'
         | AUTOBOUND
         {
                 $$ = alloc_node(SSF_S_AUTO, NULL);
+        }
+        | expr '|' expr
+        {
+                $$ = alloc_node(SSF_OR, $1);
+	        $$->post = $3;
+        }
+        | expr expr
+        {
+                $$ = alloc_node(SSF_AND, $1);
+	        $$->post = $2;
+        }
+        | expr '&' expr
+
+        {
+                $$ = alloc_node(SSF_AND, $1);
+	        $$->post = $3;
+        }
+        | '!' expr
+        {
+                $$ = alloc_node(SSF_NOT, $2);
+        }
+        | '(' expr ')'
+        {
+                $$ = $2;
         }
 ;
 %%
@@ -210,23 +202,15 @@ int yylex(void)
 				argc++;
 			} else if (yy_fp) {
 				while (tokptr == NULL) {
-					size_t len;
-
-					if (fgets(argbuf, sizeof(argbuf), yy_fp) == NULL)
+					if (fgets(argbuf, sizeof(argbuf)-1, yy_fp) == NULL)
 						return 0;
-
-					len = strnlen(argbuf, sizeof(argbuf));
-					if (len == 0) {
-						fprintf(stderr, "Invalid line\n");
+					argbuf[sizeof(argbuf)-1] = 0;
+					if (strlen(argbuf) == sizeof(argbuf) - 1) {
+						fprintf(stderr, "Too long line in filter");
 						exit(-1);
 					}
-
-					if (len >= sizeof(argbuf) - 1) {
-						fprintf(stderr, "Too long line in filter\n");
-						exit(-1);
-					}
-					if (argbuf[len - 1] == '\n')
-						argbuf[len-1] = 0;
+					if (argbuf[strlen(argbuf)-1] == '\n')
+						argbuf[strlen(argbuf)-1] = 0;
 					if (argbuf[0] == '#' || argbuf[0] == '0')
 						continue;
 					tokptr = argbuf;

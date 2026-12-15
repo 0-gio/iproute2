@@ -42,8 +42,7 @@ static void _print_bearer_opts(void)
 		"OPTIONS\n"
 		" priority              - Bearer link priority\n"
 		" tolerance             - Bearer link tolerance\n"
-		" window                - Bearer link window\n"
-		" mtu                   - Bearer link mtu\n");
+		" window                - Bearer link window\n");
 }
 
 void print_bearer_media(void)
@@ -164,7 +163,6 @@ static int nl_add_udp_enable_opts(struct nlmsghdr *nlh, struct opt *opts,
 	if (!remip) {
 		if (generate_multicast(loc->ai_family, buf, sizeof(buf))) {
 			fprintf(stderr, "Failed to generate multicast address\n");
-			freeaddrinfo(loc);
 			return -EINVAL;
 		}
 		remip = buf;
@@ -179,8 +177,6 @@ static int nl_add_udp_enable_opts(struct nlmsghdr *nlh, struct opt *opts,
 
 	if (rem->ai_family != loc->ai_family) {
 		fprintf(stderr, "UDP local and remote AF mismatch\n");
-		freeaddrinfo(rem);
-		freeaddrinfo(loc);
 		return -EINVAL;
 	}
 
@@ -193,21 +189,6 @@ static int nl_add_udp_enable_opts(struct nlmsghdr *nlh, struct opt *opts,
 	freeaddrinfo(loc);
 
 	return 0;
-}
-
-static char *cmd_get_media_type(const struct cmd *cmd, struct cmdl *cmdl,
-				struct opt *opts)
-{
-	struct opt *opt = get_opt(opts, "media");
-
-	if (!opt) {
-		if (help_flag)
-			(cmd->help)(cmdl);
-		else
-			fprintf(stderr, "error, missing bearer media\n");
-		return NULL;
-	}
-	return opt->val;
 }
 
 static int nl_add_bearer_name(struct nlmsghdr *nlh, const struct cmd *cmd,
@@ -233,8 +214,15 @@ int cmd_get_unique_bearer_name(const struct cmd *cmd, struct cmdl *cmdl,
 	struct opt *opt;
 	const struct tipc_sup_media *entry;
 
-	if (!(media = cmd_get_media_type(cmd, cmdl, opts)))
+
+	if (!(opt = get_opt(opts, "media"))) {
+		if (help_flag)
+			(cmd->help)(cmdl);
+		else
+			fprintf(stderr, "error, missing bearer media\n");
 		return -EINVAL;
+	}
+	media = opt->val;
 
 	for (entry = sup_media; entry->media; entry++) {
 		if (strcmp(entry->media, media))
@@ -448,7 +436,7 @@ static int cmd_bearer_enable(struct nlmsghdr *nlh, const struct cmd *cmd,
 		return err;
 
 	opt = get_opt(opts, "media");
-	if (opt && strcmp(opt->val, "udp") == 0) {
+	if (strcmp(opt->val, "udp") == 0) {
 		err = nl_add_udp_enable_opts(nlh, opts, cmdl);
 		if (err)
 			return err;
@@ -568,8 +556,6 @@ static int cmd_bearer_set_prop(struct nlmsghdr *nlh, const struct cmd *cmd,
 		prop = TIPC_NLA_PROP_TOL;
 	else if ((strcmp(cmd->cmd, "window") == 0))
 		prop = TIPC_NLA_PROP_WIN;
-	else if ((strcmp(cmd->cmd, "mtu") == 0))
-		prop = TIPC_NLA_PROP_MTU;
 	else
 		return -EINVAL;
 
@@ -581,17 +567,6 @@ static int cmd_bearer_set_prop(struct nlmsghdr *nlh, const struct cmd *cmd,
 
 	if (parse_opts(opts, cmdl) < 0)
 		return -EINVAL;
-
-	if (prop == TIPC_NLA_PROP_MTU) {
-		char *media = cmd_get_media_type(cmd, cmdl, opts);
-
-		if (!media)
-			return -EINVAL;
-		else if (strcmp(media, "udp")) {
-			fprintf(stderr, "error, not supported for media\n");
-			return -EINVAL;
-		}
-	}
 
 	if (!(nlh = msg_init(buf, TIPC_NL_BEARER_SET))) {
 		fprintf(stderr, "error, message initialisation failed\n");
@@ -619,7 +594,6 @@ static int cmd_bearer_set(struct nlmsghdr *nlh, const struct cmd *cmd,
 		{ "priority",	cmd_bearer_set_prop,	cmd_bearer_set_help },
 		{ "tolerance",	cmd_bearer_set_prop,	cmd_bearer_set_help },
 		{ "window",	cmd_bearer_set_prop,	cmd_bearer_set_help },
-		{ "mtu",	cmd_bearer_set_prop,	cmd_bearer_set_help },
 		{ NULL }
 	};
 
@@ -900,24 +874,11 @@ static int cmd_bearer_get_prop(struct nlmsghdr *nlh, const struct cmd *cmd,
 		prop = TIPC_NLA_PROP_TOL;
 	else if ((strcmp(cmd->cmd, "window") == 0))
 		prop = TIPC_NLA_PROP_WIN;
-	else if ((strcmp(cmd->cmd, "mtu") == 0))
-		prop = TIPC_NLA_PROP_MTU;
 	else
 		return -EINVAL;
 
 	if (parse_opts(opts, cmdl) < 0)
 		return -EINVAL;
-
-	if (prop == TIPC_NLA_PROP_MTU) {
-		char *media = cmd_get_media_type(cmd, cmdl, opts);
-
-		if (!media)
-			return -EINVAL;
-		else if (strcmp(media, "udp")) {
-			fprintf(stderr, "error, not supported for media\n");
-			return -EINVAL;
-		}
-	}
 
 	if (!(nlh = msg_init(buf, TIPC_NL_BEARER_GET))) {
 		fprintf(stderr, "error, message initialisation failed\n");
@@ -940,7 +901,6 @@ static int cmd_bearer_get(struct nlmsghdr *nlh, const struct cmd *cmd,
 		{ "priority",	cmd_bearer_get_prop,	cmd_bearer_get_help },
 		{ "tolerance",	cmd_bearer_get_prop,	cmd_bearer_get_help },
 		{ "window",	cmd_bearer_get_prop,	cmd_bearer_get_help },
-		{ "mtu",	cmd_bearer_get_prop,	cmd_bearer_get_help },
 		{ "media",	cmd_bearer_get_media,	cmd_bearer_get_help },
 		{ NULL }
 	};
