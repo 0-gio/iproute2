@@ -80,7 +80,7 @@ snapshot:
 		> include/SNAPSHOT.h
 
 clean:
-	rm -f cscope.* stage
+	rm -f cscope.*
 	@for i in $(SUBDIRS) doc; \
 	do $(MAKE) $(MFLAGS) -C $$i clean; done
 
