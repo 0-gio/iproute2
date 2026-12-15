@@ -1,5 +1,5 @@
 #ifndef _INET_DIAG_H_
-#define _INET_DIAG_H_
+#define _INET_DIAG_H_ 1
 
 #include <linux/types.h>
 
@@ -32,15 +32,6 @@ struct inet_diag_req {
 
 	__u32	idiag_states;		/* States to dump */
 	__u32	idiag_dbs;		/* Tables to dump (NI) */
-};
-
-struct inet_diag_req_v2 {
-	__u8	sdiag_family;
-	__u8	sdiag_protocol;
-	__u8	idiag_ext;
-	__u8	pad;
-	__u32	idiag_states;
-	struct inet_diag_sockid id;
 };
 
 enum {
@@ -106,14 +97,10 @@ enum {
 	INET_DIAG_INFO,
 	INET_DIAG_VEGASINFO,
 	INET_DIAG_CONG,
-	INET_DIAG_TOS,
-	INET_DIAG_TCLASS,
-	INET_DIAG_SKMEMINFO,
-	INET_DIAG_SHUTDOWN,
-	INET_DIAG_DCTCPINFO,
 };
 
-#define INET_DIAG_MAX INET_DIAG_DCTCPINFO
+#define INET_DIAG_MAX INET_DIAG_CONG
+
 
 /* INET_DIAG_MEM */
 
@@ -133,14 +120,5 @@ struct tcpvegas_info {
 	__u32	tcpv_minrtt;
 };
 
-/* INET_DIAG_DCTCPINFO */
-
-struct tcp_dctcp_info {
-	__u16	dctcp_enabled;
-	__u16	dctcp_ce_state;
-	__u32	dctcp_alpha;
-	__u32	dctcp_ab_ecn;
-	__u32	dctcp_ab_tot;
-};
 
 #endif /* _INET_DIAG_H_ */
