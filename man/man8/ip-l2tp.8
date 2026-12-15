@@ -15,7 +15,10 @@ ip-l2tp - L2TPv3 static unmanaged tunnel configuration
 .ti -8
 .BR "ip l2tp add tunnel"
 .br
-.BI remote " ADDR " local " ADDR "
+.B remote
+.RI "[ " ADDR " ]"
+.B local
+.RI "[ " ADDR " ]"
 .br
 .B tunnel_id
 .IR ID
@@ -29,12 +32,6 @@ ip-l2tp - L2TPv3 static unmanaged tunnel configuration
 .RB " ] [ " udp_dport
 .IR PORT
 .RB " ]"
-.br
-.RB "[ " udp_csum " { " on " | " off " } ]"
-.br
-.RB "[ " udp6_csum_tx " { " on " | " off " } ]"
-.br
-.RB "[ " udp6_csum_rx " { " on " | " off " } ]"
 .br
 .ti -8
 .BR "ip l2tp add session"
@@ -57,7 +54,11 @@ ip-l2tp - L2TPv3 static unmanaged tunnel configuration
 .br
 .RB "[ " l2spec_type " { " none " | " default " } ]"
 .br
-.RB "[ " seq " { " none " | " send " | " recv " | " both " } ]"
+.RB "[ " offset
+.IR OFFSET
+.RB " ] [ " peer_offset
+.IR OFFSET
+.RB " ]"
 .br
 .ti -8
 .BR "ip l2tp del tunnel"
@@ -72,21 +73,24 @@ ip-l2tp - L2TPv3 static unmanaged tunnel configuration
 .IR ID
 .br
 .ti -8
-.BR "ip l2tp show tunnel" " [ " tunnel_id
-.IR ID " ]"
+.BR "ip l2tp show tunnel"
+.B "[" tunnel_id
+.IR ID
+.B "]"
 .br
 .ti -8
-.BR "ip l2tp show session" " [ " tunnel_id
-.IR ID .B " ] ["
-.B session_id
-.IR ID " ]"
+.BR "ip l2tp show session"
+.B "[" tunnel_id
+.IR ID
+.B "] [" session_id
+.IR ID
+.B "]"
 .br
 .ti -8
 .IR NAME " := "
 .IR STRING
 .ti -8
-.IR ADDR " := { " IP_ADDRESS " |"
-.BR any " }"
+.IR ADDR " := { " IP_ADDRESS " }"
 .ti -8
 .IR PORT " := { " NUMBER " }"
 .ti -8
@@ -156,6 +160,9 @@ tunnels and sessions to be established and provides for detecting and
 acting upon network failures.
 .SS ip l2tp add tunnel - add a new tunnel
 .TP
+.BI name " NAME "
+sets the session network interface name. Default is l2tpethN.
+.TP
 .BI tunnel_id " ID"
 set the tunnel id, which is a 32-bit integer value. Uniquely
 identifies the tunnel. The value used must match the peer_tunnel_id
@@ -190,33 +197,6 @@ selected.
 set the UDP destination port to be used for the tunnel. Must be
 present when udp encapsulation is selected. Ignored when ip
 encapsulation is selected.
-.TP
-.BI udp_csum " STATE"
-(IPv4 only) control if IPv4 UDP checksums should be calculated and checked for the
-encapsulating UDP packets, when UDP encapsulating is selected.
-Default is
-.BR off "."
-.br
-Valid values are:
-.BR on ", " off "."
-.TP
-.BI udp6_csum_tx " STATE"
-(IPv6 only) control if IPv6 UDP checksums should be calculated for encapsulating
-UDP packets, when UDP encapsulating is selected.
-Default is
-.BR on "."
-.br
-Valid values are:
-.BR on ", " off "."
-.TP
-.BI udp6_csum_rx " STATE"
-(IPv6 only) control if IPv6 UDP checksums should be checked for the encapsulating
-UDP packets, when UDP encapsulating is selected.
-Default is
-.BR on "."
-.br
-Valid values are:
-.BR on ", " off "."
 .SS ip l2tp del tunnel - destroy a tunnel
 .TP
 .BI tunnel_id " ID"
@@ -265,20 +245,17 @@ find in received L2TP packets. Default is to use no cookie.
 set the layer2specific header type of the session.
 .br
 Valid values are:
-.BR none ", " default "."
+.BR none ", " udp "."
 .TP
-.BI seq " SEQ"
-controls sequence numbering to prevent or detect out of order packets.
-.B send
-puts a sequence number in the default layer2specific header of each
-outgoing packet.
-.B recv
-reorder packets if they are received out of order.
-Default is
-.BR none "."
-.br
-Valid values are:
-.BR none ", " send ", " recv ", " both "."
+.BI offset " OFFSET"
+sets the byte offset from the L2TP header where user data starts in
+transmitted L2TP data packets. This is hardly ever used. If set, the
+value must match the peer_offset value used at the peer. Default is 0.
+.TP
+.BI peer_offset " OFFSET"
+sets the byte offset from the L2TP header where user data starts in
+received L2TP data packets. This is hardly ever used. If set, the
+value must match the offset value used at the peer. Default is 0.
 .SS ip l2tp del session - destroy a session
 .TP
 .BI tunnel_id " ID"

@@ -1,5 +1,5 @@
-*.tab.c
+*.yacc.c
 *.lex.c
 *.output
-*.tab.h
+*.yacc.h
 tc
