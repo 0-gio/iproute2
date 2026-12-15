@@ -1,8 +1,8 @@
 /*
  * Experimental data  distribution table generator
- * Taken from the uncopyrighted NISTnet code.
+ * Taken from the uncopyrighted NISTnet code (public domain).
  *
- * Rread in a series of "random" data values, either
+ * Read in a series of "random" data values, either
  * experimentally or generated from some probability distribution.
  * From this, create the inverse distribution table used to approximate
  * the distribution.
@@ -10,7 +10,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
+#if !defined(__APPLE__) && !defined(__FreeBSD__)
 #include <malloc.h>
+#endif
 #include <string.h>
 #include <sys/types.h>
 #include <sys/stat.h>
@@ -192,7 +194,7 @@ printtable(const short *table, int limit)
 	}
 }
 
-int 
+int
 main(int argc, char **argv)
 {
 	FILE *fp;
