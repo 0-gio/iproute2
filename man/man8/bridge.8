@@ -37,7 +37,7 @@ bridge \- show / manipulate bridge addresses and devices
 .B priority
 .IR PRIO " ] [ "
 .B state
-.IR STATE " ] [ "
+.IR STATE "] ["
 .BR guard " { " on " | " off " } ] [ "
 .BR hairpin " { " on " | " off " } ] [ "
 .BR fastleave " { " on " | " off " } ] [ "
@@ -47,13 +47,9 @@ bridge \- show / manipulate bridge addresses and devices
 .BR flood " { " on " | " off " } ] [ "
 .BR hwmode " { " vepa " | " veb " } ] [ "
 .BR mcast_flood " { " on " | " off " } ] [ "
-.BR mcast_to_unicast " { " on " | " off " } ] [ "
 .BR neigh_suppress " { " on " | " off " } ] [ "
 .BR vlan_tunnel " { " on " | " off " } ] [ "
 .BR isolated " { " on " | " off " } ] [ "
-.B backup_port
-.IR  DEVICE " ] ["
-.BR nobackup_port " ] [ "
 .BR self " ] [ " master " ]"
 
 .ti -8
@@ -67,11 +63,9 @@ bridge \- show / manipulate bridge addresses and devices
 .B dev
 .IR DEV " { "
 .BR local " | " static " | " dynamic " } [ "
-.BR self " ] [ " master " ] [ " router " ] [ " use " ] [ " extern_learn " ] [ " sticky " ] [ "
+.BR self " ] [ " master " ] [ " router " ] [ " use " ] [ " extern_learn " ] [ "
 .B dst
 .IR IPADDR " ] [ "
-.B src_vni
-.IR SRC_VNI " ] ["
 .B vni
 .IR VNI " ] ["
 .B port
@@ -347,7 +341,7 @@ Controls whether a given port will sync MAC addresses learned on device port to
 bridge FDB.
 
 .TP
-.BR "flood on " or " flood off "
+.BR "flooding on " or " flooding off "
 Controls whether a given port will flood unicast traffic for which there is no FDB entry. By default this flag is on.
 
 .TP
@@ -364,38 +358,20 @@ switch.
 
 .TP
 .BR "mcast_flood on " or " mcast_flood off "
-Controls whether a given port will flood multicast traffic for which
-there is no MDB entry. By default this flag is on.
-
-.TP
-.BR "mcast_to_unicast on " or " mcast_to_unicast off "
-Controls whether a given port will replicate packets using unicast
-instead of multicast. By default this flag is off.
+Controls whether a given port will be flooded with multicast traffic for which there is no MDB entry. By default this flag is on.
 
 .TP
 .BR "neigh_suppress on " or " neigh_suppress off "
-Controls whether neigh discovery (arp and nd) proxy and suppression is
-enabled on the port. By default this flag is off.
+Controls whether neigh discovery (arp and nd) proxy and suppression is enabled on the port. By default this flag is off.
 
 .TP
 .BR "vlan_tunnel on " or " vlan_tunnel off "
-Controls whether vlan to tunnel mapping is enabled on the port. By
-default this flag is off.
+Controls whether vlan to tunnel mapping is enabled on the port. By default this flag is off.
 
 .TP
 .BR "isolated on " or " isolated off "
-Controls whether a given port will be isolated, which means it will be
-able to communicate with non-isolated ports only.  By default this
-flag is off.
-
-.TP
-.BI backup_port " DEVICE"
-If the port loses carrier all traffic will be redirected to the
-configured backup port
-
-.TP
-.BR nobackup_port
-Removes the currently configured backup port
+Controls whether a given port will be isolated, which means it will be able to communicate with non-isolated ports only.
+By default this flag is off.
 
 .TP
 .BI self
@@ -472,10 +448,6 @@ indicate to the kernel that an entry was hardware or user-space
 controller learnt dynamic entry. Kernel will not age such an entry.
 .sp
 
-.B sticky
-- this entry will not change its port due to learning.
-.sp
-
 .in -8
 The next command line parameters apply only
 when the specified device
@@ -485,13 +457,6 @@ is of type VXLAN.
 .BI dst " IPADDR"
 the IP address of the destination
 VXLAN tunnel endpoint where the Ethernet MAC ADDRESS resides.
-
-.TP
-.BI src_vni " SRC VNI"
-the src VNI Network Identifier (or VXLAN Segment ID)
-this entry belongs to. Used only when the vxlan device is in
-external or collect metadata mode. If omitted the value specified at
-vxlan device creation will be used.
 
 .TP
 .BI vni " VNI"
@@ -645,9 +610,9 @@ the VLAN ID that identifies the vlan.
 
 .TP
 .BI tunnel_info " TUNNEL_ID"
-the TUNNEL ID that maps to this vlan. The tunnel id is set in
-dst_metadata for every packet that belongs to this vlan (applicable to
-bridge ports with vlan_tunnel flag set).
+the TUNNEL ID that maps to this vlan. The tunnel id is set in dst_metadata for
+every packet that belongs to this vlan (applicable to bridge ports with vlan_tunnel
+flag set).
 
 .TP
 .BI pvid
