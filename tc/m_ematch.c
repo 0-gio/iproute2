@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <syslog.h>
 #include <fcntl.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -32,13 +33,11 @@ static struct ematch_util *ematch_list;
 /* export to bison parser */
 int ematch_argc;
 char **ematch_argv;
-char *ematch_err;
+char *ematch_err = NULL;
 struct ematch *ematch_root;
 
 static int begin_argc;
 static char **begin_argv;
-
-static void bstr_print(FILE *fd, const struct bstr *b, int ascii);
 
 static inline void map_warning(int num, char *kind)
 {
@@ -163,37 +162,12 @@ static struct ematch_util *get_ematch_kind(char *kind)
 
 static struct ematch_util *get_ematch_kind_num(__u16 kind)
 {
-	char name[513];
+	char name[32];
 
 	if (lookup_map(kind, name, sizeof(name), EMATCH_MAP) < 0)
 		return NULL;
 
 	return get_ematch_kind(name);
-}
-
-static int em_parse_call(struct nlmsghdr *n, struct tcf_ematch_hdr *hdr,
-			 struct ematch_util *e, struct ematch *t)
-{
-	if (e->parse_eopt_argv) {
-		int argc = 0, i = 0, ret;
-		struct bstr *args;
-		char **argv;
-
-		for (args = t->args; args; args = bstr_next(args))
-			argc++;
-		argv = calloc(argc, sizeof(char *));
-		if (!argv)
-			return -1;
-		for (args = t->args; args; args = bstr_next(args))
-			argv[i++] = args->data;
-
-		ret = e->parse_eopt_argv(n, hdr, argc, argv);
-
-		free(argv);
-		return ret;
-	}
-
-	return e->parse_eopt(n, hdr, t->args->next);
 }
 
 static int parse_tree(struct nlmsghdr *n, struct ematch *tree)
@@ -202,17 +176,18 @@ static int parse_tree(struct nlmsghdr *n, struct ematch *tree)
 	struct ematch *t;
 
 	for (t = tree; t; t = t->next) {
-		struct rtattr *tail;
-		struct tcf_ematch_hdr hdr = { .flags = t->relation };
+		struct rtattr *tail = NLMSG_TAIL(n);
+		struct tcf_ematch_hdr hdr = {
+			.flags = t->relation
+		};
 
 		if (t->inverted)
 			hdr.flags |= TCF_EM_INVERT;
 
-		tail = addattr_nest(n, MAX_MSG, index++);
+		addattr_l(n, MAX_MSG, index++, NULL, 0);
 
 		if (t->child) {
 			__u32 r = t->child_ref;
-
 			addraw_l(n, MAX_MSG, &hdr, sizeof(hdr));
 			addraw_l(n, MAX_MSG, &r, sizeof(r));
 		} else {
@@ -223,7 +198,7 @@ static int parse_tree(struct nlmsghdr *n, struct ematch *tree)
 			if (t->args == NULL)
 				return -1;
 
-			strncpy(buf, (char *) t->args->data, sizeof(buf)-1);
+			strncpy(buf, (char*) t->args->data, sizeof(buf)-1);
 			e = get_ematch_kind(buf);
 			if (e == NULL) {
 				fprintf(stderr, "Unknown ematch \"%s\"\n",
@@ -239,11 +214,11 @@ static int parse_tree(struct nlmsghdr *n, struct ematch *tree)
 			}
 
 			hdr.kind = num;
-			if (em_parse_call(n, &hdr, e, t) < 0)
+			if (e->parse_eopt(n, &hdr, t->args->next) < 0)
 				return -1;
 		}
 
-		addattr_nest_end(n, tail);
+		tail->rta_len = (void*) NLMSG_TAIL(n) - (void*) tail;
 	}
 
 	return 0;
@@ -279,7 +254,6 @@ static int flatten_tree(struct ematch *head, struct ematch *tree)
 	return count;
 }
 
-__attribute__((format(printf, 5, 6)))
 int em_parse_error(int err, struct bstr *args, struct bstr *carg,
 		   struct ematch_util *e, char *fmt, ...)
 {
@@ -369,16 +343,18 @@ int parse_ematch(int *argc_p, char ***argv_p, int tca_id, struct nlmsghdr *n)
 			.progid = TCF_EM_PROG_TC
 		};
 
-		tail = addattr_nest(n, MAX_MSG, tca_id);
+		tail = NLMSG_TAIL(n);
+		addattr_l(n, MAX_MSG, tca_id, NULL, 0);
 		addattr_l(n, MAX_MSG, TCA_EMATCH_TREE_HDR, &hdr, sizeof(hdr));
 
-		tail_list = addattr_nest(n, MAX_MSG, TCA_EMATCH_TREE_LIST);
+		tail_list = NLMSG_TAIL(n);
+		addattr_l(n, MAX_MSG, TCA_EMATCH_TREE_LIST, NULL, 0);
 
 		if (parse_tree(n, ematch_root) < 0)
 			return -1;
 
-		addattr_nest_end(n, tail_list);
-		addattr_nest_end(n, tail);
+		tail_list->rta_len = (void*) NLMSG_TAIL(n) - (void*) tail_list;
+		tail->rta_len = (void*) NLMSG_TAIL(n) - (void*) tail;
 	}
 
 	*argc_p = ematch_argc;
@@ -516,7 +492,7 @@ int print_ematch(FILE *fd, const struct rtattr *rta)
 	return print_ematch_list(fd, hdr, tb[TCA_EMATCH_TREE_LIST]);
 }
 
-struct bstr *bstr_alloc(const char *text)
+struct bstr * bstr_alloc(const char *text)
 {
 	struct bstr *b = calloc(1, sizeof(*b));
 
@@ -550,7 +526,7 @@ unsigned long bstrtoul(const struct bstr *b)
 	return l;
 }
 
-static void bstr_print(FILE *fd, const struct bstr *b, int ascii)
+void bstr_print(FILE *fd, const struct bstr *b, int ascii)
 {
 	int i;
 	char *s = b->data;
@@ -565,5 +541,30 @@ static void bstr_print(FILE *fd, const struct bstr *b, int ascii)
 		for (i = 0; i < b->len; i++)
 		    fprintf(fd, "%c", isprint(s[i]) ? s[i] : '.');
 		fprintf(fd, "\"");
+	}
+}
+
+void print_ematch_tree(const struct ematch *tree)
+{
+	const struct ematch *t;
+
+	for (t = tree; t; t = t->next) {
+		if (t->inverted)
+			printf("NOT ");
+
+		if (t->child) {
+			printf("(");
+			print_ematch_tree(t->child);
+			printf(")");
+		} else {
+			struct bstr *b;
+			for (b = t->args; b; b = b->next)
+				printf("%s%s", b->data, b->next ? " " : "");
+		}
+
+		if (t->relation == TCF_EM_REL_AND)
+			printf(" AND ");
+		else if (t->relation == TCF_EM_REL_OR)
+			printf(" OR ");
 	}
 }
