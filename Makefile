@@ -1,6 +1,4 @@
-
-# TODO is busybox ip truly better?
-IP=
+IP=ip
 
 .PHONY: all install clean ip bridge Config
 
@@ -14,7 +12,8 @@ INSTALL_STRIP=install -s --strip-program=$(CROSS_COMPILE)strip
 all: config.mk
 	$(MAKE) -f Makefile.iproute \
 			CC=$(CROSS_COMPILE)gcc \
-			XTRACFLAGS="$(EXTRA_INCLUDE_FLAGS)" \
+			XTRACFLAGS="$(EXTRA_INCLUDE_FLAGS) $(DEFAULT_CFLAGS_SRC)" \
+			XTRALDFLAGS="$(DEFAULT_LDFLAGS_APPL)" \
 			SUBDIRS="$(SUBDIRS)" \
 			all
 

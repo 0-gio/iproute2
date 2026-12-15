@@ -14,14 +14,6 @@ fi
 
 echo "# Makfile based on" $KERNELINC > config.mk
 
-if [ $HOSTNAME = "lara" ]; then
-  echo "# HOSTNAME is lara, therefore" >> config.mk
-  echo "IP=ip" >> config.mk
-else
-  echo "# HOSTNAME is not lara, therefore" >> config.mk
-  echo "IP=" >> config.mk
-fi
-
 cat > $CCTEMP.c <<EOF
 #include <sys/socket.h>
 #include <netinet/in.h>
