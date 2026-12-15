@@ -91,8 +91,8 @@ static int llq_parse_class_opt(struct qdisc_util *qu, int argc, char **argv, str
 {
 	struct tc_llq_copt copt;
 	struct rtattr *tail;
-    __u32 prio = 0;
-    __u32 weight = 0;
+	__u32 prio = 0;
+	__u32 weight = 0;
 
 	while (argc > 0) {
 		if (strcmp(*argv, "prio") == 0) {
@@ -149,7 +149,7 @@ static int llq_print_opt(struct qdisc_util *qu, FILE *f, struct rtattr *opt)
 		return -1;
 	qopt = RTA_DATA(opt);
 
-    fprintf(f, "minq %u maxq %u default %u",
+	fprintf(f, "minq %u maxq %u default %u",
 				(unsigned)qopt->minq,
 				(unsigned)qopt->maxq,
 				(unsigned)TC_H_MIN(qopt->defaultclass));
@@ -167,7 +167,7 @@ static int llq_print_class_opt(struct qdisc_util *qu, FILE *f, struct rtattr *op
 		return -1;
 	copt = RTA_DATA(opt);
 
-    fprintf(f, "prio %u weight %u (quantum %ld, deficit %ld)",
+	fprintf(f, "prio %u weight %u (quantum %ld, deficit %ld)",
 				(unsigned)copt->priority,
 				(unsigned)copt->weight,
 				copt->quantum, copt->deficit);
@@ -198,4 +198,3 @@ struct qdisc_util llq_qdisc_util = {
 	.parse_copt	= llq_parse_class_opt,
 	.print_copt	= llq_print_class_opt,
 };
-
