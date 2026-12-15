@@ -63,7 +63,7 @@
 
 %}
 
-%x lexstr
+%x str
 
 %option 8bit stack warn noyywrap prefix="ematch_"
 %%
@@ -77,20 +77,20 @@
 								return ERROR;
 						}
 						strbuf_index = 0;
-
-						BEGIN(lexstr);
+						
+						BEGIN(str);
 					}
 
-<lexstr>\"					{
+<str>\"					{
 						BEGIN(INITIAL);
 						yylval.b = bstr_new(strbuf, strbuf_index);
 						yylval.b->quoted = 1;
 						return ATTRIBUTE;
 					}
 
-<lexstr>\\[0-7]{1,3}			{ /* octal escape sequence */
+<str>\\[0-7]{1,3}			{ /* octal escape sequence */
 						int res;
-
+						
 						sscanf(yytext + 1, "%o", &res);
 						if (res > 0xFF) {
 							fprintf(stderr, "error: octal escape sequence" \
@@ -100,16 +100,16 @@
 						strbuf_append_char((unsigned char) res);
 					}
 
-<lexstr>\\[0-9]+				{ /* catch wrong octal escape seq. */
+<str>\\[0-9]+				{ /* catch wrong octal escape seq. */
 						fprintf(stderr, "error: invalid octale escape sequence\n");
 						return ERROR;
 					}
 
-<lexstr>\\x[0-9a-fA-F]{1,2}		{
+<str>\\x[0-9a-fA-F]{1,2}		{
 						int res;
-
+						
 						sscanf(yytext + 2, "%x", &res);
-
+						
 						if (res > 0xFF) {
 							fprintf(stderr, "error: hexadecimal escape " \
 							"sequence out of range\n");
@@ -118,16 +118,16 @@
 						strbuf_append_char((unsigned char) res);
 					}
 
-<lexstr>\\n				strbuf_append_char('\n');
-<lexstr>\\r				strbuf_append_char('\r');
-<lexstr>\\t				strbuf_append_char('\t');
-<lexstr>\\v				strbuf_append_char('\v');
-<lexstr>\\b				strbuf_append_char('\b');
-<lexstr>\\f				strbuf_append_char('\f');
-<lexstr>\\a				strbuf_append_char('\a');
+<str>\\n				strbuf_append_char('\n');
+<str>\\r				strbuf_append_char('\r');
+<str>\\t				strbuf_append_char('\t');
+<str>\\v				strbuf_append_char('\v');
+<str>\\b				strbuf_append_char('\b');
+<str>\\f				strbuf_append_char('\f');
+<str>\\a				strbuf_append_char('\a');
 
-<lexstr>\\(.|\n)			strbuf_append_char(yytext[1]);
-<lexstr>[^\\\n\"]+			strbuf_append_charp(yytext);
+<str>\\(.|\n)				strbuf_append_char(yytext[1]);
+<str>[^\\\n\"]+				strbuf_append_charp(yytext);
 
 [aA][nN][dD]				return AND;
 [oO][rR]				return OR;
