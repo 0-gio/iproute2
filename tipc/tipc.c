@@ -20,12 +20,9 @@
 #include "socket.h"
 #include "media.h"
 #include "node.h"
-#include "peer.h"
 #include "cmdl.h"
-#include "utils.h"
 
 int help_flag;
-int json;
 
 static void about(struct cmdl *cmdl)
 {
@@ -35,8 +32,6 @@ static void about(struct cmdl *cmdl)
 		"\n"
 		"Options:\n"
 		" -h, --help \t\tPrint help for last given command\n"
-		" -j, --json \t\tJson format printouts\n"
-		" -p, --pretty \t\tpretty print\n"
 		"\n"
 		"Commands:\n"
 		" bearer                - Show or modify bearers\n"
@@ -44,7 +39,6 @@ static void about(struct cmdl *cmdl)
 		" media                 - Show or modify media\n"
 		" nametable             - Show nametable\n"
 		" node                  - Show or modify node related parameters\n"
-		" peer                  - Peer related operations\n"
 		" socket                - Show sockets\n",
 		cmdl->argv[0]);
 }
@@ -57,8 +51,6 @@ int main(int argc, char *argv[])
 	const struct cmd cmd = {"tipc", NULL, about};
 	struct option long_options[] = {
 		{"help", no_argument, 0, 'h'},
-		{"json", no_argument, 0, 'j'},
-		{"pretty", no_argument, 0, 'p'},
 		{0, 0, 0, 0}
 	};
 	const struct cmd cmds[] = {
@@ -67,7 +59,6 @@ int main(int argc, char *argv[])
 		{ "media",	cmd_media,	cmd_media_help},
 		{ "nametable",	cmd_nametable,	cmd_nametable_help},
 		{ "node",	cmd_node,	cmd_node_help},
-		{ "peer",	cmd_peer,	cmd_peer_help},
 		{ "socket",	cmd_socket,	cmd_socket_help},
 		{ NULL }
 	};
@@ -75,7 +66,7 @@ int main(int argc, char *argv[])
 	do {
 		int option_index = 0;
 
-		i = getopt_long(argc, argv, "hjp", long_options, &option_index);
+		i = getopt_long(argc, argv, "h", long_options, &option_index);
 
 		switch (i) {
 		case 'h':
@@ -84,18 +75,6 @@ int main(int argc, char *argv[])
 			 * here in order to print later.
 			 */
 			help_flag = 1;
-			break;
-		case 'j':
-			/*
-			 * Enable json format printouts
-			 */
-			json = 1;
-			break;
-		case 'p':
-			/*
-			 * Enable json pretty output
-			 */
-			pretty = 1;
 			break;
 		case -1:
 			/* End of options */
