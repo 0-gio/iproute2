@@ -1,9 +1,9 @@
+/* SPDX-License-Identifier: GPL-2.0 */
 #ifndef _LNSTAT_H
 #define _LNSTAT_H
 
 #include <limits.h>
-
-#define LNSTAT_VERSION "0.02 041002"
+#include <sys/select.h>
 
 #define PROC_NET_STAT	"/proc/net/stat"
 

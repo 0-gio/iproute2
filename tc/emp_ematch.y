@@ -6,11 +6,6 @@
  #include "m_ematch.h"
 %}
 
-%locations
-%token-table
-%error-verbose
-%name-prefix="ematch_"
-
 %union {
 	unsigned int i;
 	struct bstr *b;
@@ -19,7 +14,7 @@
 
 %{
  extern int ematch_lex(void);
- extern void yyerror(char *s);
+ extern void yyerror(const char *s);
  extern struct ematch *ematch_root;
  extern char *ematch_err;
 %}
@@ -94,8 +89,7 @@ invert:
 	;
 %%
 
- void yyerror(char *s)
+ void yyerror(const char *s)
  {
 	 ematch_err = strdup(s);
  }
-
