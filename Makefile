@@ -31,7 +31,7 @@ AR = $(CROSS_COMPILE)ar
 HOSTCC = gcc
 DEFINES += -D_GNU_SOURCE
 CCOPTS = -O2 $(EXTRA_INCLUDE_FLAGS)
-WFLAGS := -Wall -Wstrict-prototypes  -Wmissing-prototypes
+WFLAGS := -Wall -Wstrict-prototypes -Wmissing-prototypes
 WFLAGS += -Wmissing-declarations -Wold-style-definition
 
 #AVM add more flags for compiler and linker
