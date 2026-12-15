@@ -1,3 +1,41 @@
+2006-03-21  Stephen Hemminger  <shemminger@freekitty.pdx.osdl.net>
+
+	* Back out the 2.4 utsname patch
+
+2006-03-21  James Lentini <jlentini@netapp.com>
+	
+	* Increase size of hw address allowed for ip neigh to allow
+	  for IB.
+
+2006-03-14  Russell Stuart <russell-lartc@stuart.id.au>
+	
+	* Fix missing memset in tc sample
+	* Fixes for tc hash samples
+	* Add sample divisor
+
+2006-03-10  Alpt <alpt@freaknet.org>
+
+	* Add more rt_proto values
+
+2006-03-10 Dale Sedivec <darkness@caliginous.net>
+	
+	* Warn when using "handle" instead of "classid" with "tc class"
+
+2006-03-10  Jean Tourrilhes <jt@hpl.hp.com>
+
+	* Fix endless loop in netlink error handling
+
+
+2006-03-10  Stephen Hemminger  <shemminger@osdl.org>
+
+	* Change default lnstat count to 1
+	* Update to 2.6.16 headers
+	* Add fake version of include/linux/socket.h to fix warnings
+
+2006-01-12  Patrick McHardy <kaber@trash.net>
+
+	* Handle DCCP in ipxfrm.c to allow using port numbers in the selector.
+
 2006-01-10  Masahide NAKAMURA <nakam@linux-ipv6.org>
 
 	* Add ip link ntable
@@ -19,11 +57,11 @@
 
 	* Add corrupt feature to netem
 
-2005-12-02  Stephen Hemminger  <shemminger@osdl.org
+2005-12-02  Stephen Hemminger  <shemminger@osdl.org>
 
 	* Backout ambigious ip command matches
 
-2005-11-22  Stephen Hemminger  <shemminger@osdl.org
+2005-11-22  Stephen Hemminger  <shemminger@osdl.org>
 
 	* Handle ambigious ip command matches
 

@@ -66,7 +66,7 @@ static void read_viftable(void)
 
 		if (sscanf(buf, "%d%s", &vifi, dev) < 2)
 			continue;
-		
+
 		if (vifi<0 || vifi>31)
 			continue;
 
@@ -95,7 +95,8 @@ static void read_mroute_list(FILE *ofp)
 		char obuf[256];
 
 		oiflist[0] = 0;
-		if (sscanf(buf, "%x%x%d%u%u%u%s", maddr.data, msrc.data, &vifi,
+		if (sscanf(buf, "%x%x%d%u%u%u %[^\n]",
+			   maddr.data, msrc.data, &vifi,
 			   &pkts, &b, &w, oiflist) < 6)
 			continue;
 
@@ -109,7 +110,7 @@ static void read_mroute_list(FILE *ofp)
 		if (filter.msrc.family && inet_addr_match(&msrc, &filter.msrc, filter.msrc.bitlen))
 			continue;
 
-		snprintf(obuf, sizeof(obuf), "(%s, %s)", 
+		snprintf(obuf, sizeof(obuf), "(%s, %s)",
 			 format_host(AF_INET, 4, &msrc.data[0], sbuf, sizeof(sbuf)),
 			 format_host(AF_INET, 4, &maddr.data[0], mbuf, sizeof(mbuf)));
 
