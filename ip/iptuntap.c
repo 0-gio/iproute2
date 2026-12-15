@@ -20,7 +20,6 @@
 #include <sys/ioctl.h>
 #include <linux/if.h>
 #include <linux/if_tun.h>
-#include <linux/if_arp.h>
 #include <pwd.h>
 #include <grp.h>
 #include <fcntl.h>
@@ -32,21 +31,18 @@
 #include "utils.h"
 #include "ip_common.h"
 
-static const char drv_name[] = "tun";
-
 #define TUNDEV "/dev/net/tun"
 
 static void usage(void) __attribute__((noreturn));
 
 static void usage(void)
 {
-	fprintf(stderr,
-		"Usage: ip tuntap { add | del | show | list | lst | help } [ dev PHYS_DEV ]\n"
-		"       [ mode { tun | tap } ] [ user USER ] [ group GROUP ]\n"
-		"       [ one_queue ] [ pi ] [ vnet_hdr ] [ multi_queue ] [ name NAME ]\n"
-		"\n"
-		"Where: USER  := { STRING | NUMBER }\n"
-		"       GROUP := { STRING | NUMBER }\n");
+	fprintf(stderr, "Usage: ip tuntap { add | del | show | list | lst | help } [ dev PHYS_DEV ]\n");
+	fprintf(stderr, "          [ mode { tun | tap } ] [ user USER ] [ group GROUP ]\n");
+	fprintf(stderr, "          [ one_queue ] [ pi ] [ vnet_hdr ] [ multi_queue ] [ name NAME ]\n");
+	fprintf(stderr, "\n");
+	fprintf(stderr, "Where: USER  := { STRING | NUMBER }\n");
+	fprintf(stderr, "       GROUP := { STRING | NUMBER }\n");
 	exit(-1);
 }
 
@@ -180,8 +176,7 @@ static int parse_args(int argc, char **argv,
 			ifr->ifr_flags |= IFF_MULTI_QUEUE;
 		} else if (matches(*argv, "dev") == 0) {
 			NEXT_ARG();
-			if (get_ifname(ifr->ifr_name, *argv))
-				invarg("\"dev\" not a valid ifname", *argv);
+			strncpy(ifr->ifr_name, *argv, IFNAMSIZ-1);
 		} else {
 			if (matches(*argv, "name") == 0) {
 				NEXT_ARG();
@@ -189,8 +184,7 @@ static int parse_args(int argc, char **argv,
 				usage();
 			if (ifr->ifr_name[0])
 				duparg2("name", *argv);
-			if (get_ifname(ifr->ifr_name, *argv))
-				invarg("\"name\" not a valid ifname", *argv);
+			strncpy(ifr->ifr_name, *argv, IFNAMSIZ);
 		}
 		count++;
 		argc--; argv++;
@@ -227,41 +221,87 @@ static int do_del(int argc, char **argv)
 	return tap_del_ioctl(&ifr);
 }
 
+static int read_prop(char *dev, char *prop, long *value)
+{
+	char fname[IFNAMSIZ+25], buf[80], *endp;
+	ssize_t len;
+	int fd;
+	long result;
+
+	sprintf(fname, "/sys/class/net/%s/%s", dev, prop);
+	fd = open(fname, O_RDONLY);
+	if (fd < 0) {
+		if (strcmp(prop, "tun_flags"))
+			fprintf(stderr, "open %s: %s\n", fname,
+				strerror(errno));
+		return -1;
+	}
+	len = read(fd, buf, sizeof(buf)-1);
+	close(fd);
+	if (len < 0) {
+		fprintf(stderr, "read %s: %s", fname, strerror(errno));
+		return -1;
+	}
+
+	buf[len] = 0;
+	result = strtol(buf, &endp, 0);
+	if (*endp != '\n') {
+		fprintf(stderr, "Failed to parse %s\n", fname);
+		return -1;
+	}
+	*value = result;
+	return 0;
+}
+
 static void print_flags(long flags)
 {
-	open_json_array(PRINT_JSON, "flags");
-
 	if (flags & IFF_TUN)
-		print_string(PRINT_ANY, NULL, " %s", "tun");
+		printf(" tun");
 
 	if (flags & IFF_TAP)
-		print_string(PRINT_ANY, NULL, " %s", "tap");
+		printf(" tap");
 
 	if (!(flags & IFF_NO_PI))
-		print_string(PRINT_ANY, NULL, " %s", "pi");
+		printf(" pi");
 
 	if (flags & IFF_ONE_QUEUE)
-		print_string(PRINT_ANY, NULL, " %s", "one_queue");
-
-	if (flags & IFF_MULTI_QUEUE)
-		print_string(PRINT_ANY, NULL, " %s", "multi_queue");
+		printf(" one_queue");
 
 	if (flags & IFF_VNET_HDR)
-		print_string(PRINT_ANY, NULL, " %s", "vnet_hdr");
+		printf(" vnet_hdr");
 
-	if (flags & IFF_PERSIST)
-		print_string(PRINT_ANY, NULL, " %s", "persist");
-
-	if (!(flags & IFF_NOFILTER))
-		print_string(PRINT_ANY, NULL, " %s", "filter");
-
-	flags &= ~(IFF_TUN | IFF_TAP | IFF_NO_PI | IFF_ONE_QUEUE |
-		   IFF_MULTI_QUEUE | IFF_VNET_HDR | IFF_PERSIST |
-		   IFF_NOFILTER);
+	flags &= ~(IFF_TUN|IFF_TAP|IFF_NO_PI|IFF_ONE_QUEUE|IFF_VNET_HDR);
 	if (flags)
-		print_0xhex(PRINT_ANY, NULL, " %#llx", flags);
+		printf(" UNKNOWN_FLAGS:%lx", flags);
+}
 
-	close_json_array(PRINT_JSON, NULL);
+static char *pid_name(pid_t pid)
+{
+	char *comm;
+	FILE *f;
+	int err;
+
+	err = asprintf(&comm, "/proc/%d/comm", pid);
+	if (err < 0)
+		return NULL;
+
+	f = fopen(comm, "r");
+	free(comm);
+	if (!f) {
+		perror("fopen");
+		return NULL;
+	}
+
+	if (fscanf(f, "%ms\n", &comm) != 1) {
+		perror("fscanf");
+		comm = NULL;
+	}
+
+
+	if (fclose(f))
+		perror("fclose");
+
+	return comm;
 }
 
 static void show_processes(const char *name)
@@ -274,8 +314,6 @@ static void show_processes(const char *name)
 		   NULL, &globbuf);
 	if (err)
 		return;
-
-	open_json_array(PRINT_JSON, "processes");
 
 	fd_path = globbuf.gl_pathv;
 	while (*fd_path) {
@@ -321,13 +359,9 @@ static void show_processes(const char *name)
 			} else if (err == 2 &&
 				   !strcmp("iff", key) &&
 				   !strcmp(name, value)) {
-				char *pname = get_task_name(pid);
+				char *pname = pid_name(pid);
 
-				print_string(PRINT_ANY, "name",
-					     "%s", pname ? : "<NULL>");
-
-				print_uint(PRINT_ANY, "pid",
-					   "(%d)", pid);
+				printf(" %s(%d)", pname ? : "<NULL>", pid);
 				free(pname);
 			}
 
@@ -340,116 +374,47 @@ static void show_processes(const char *name)
 next:
 		++fd_path;
 	}
-	close_json_array(PRINT_JSON, NULL);
 
 	globfree(&globbuf);
 }
 
-static int tuntap_filter_req(struct nlmsghdr *nlh, int reqlen)
-{
-	struct rtattr *linkinfo;
-	int err;
-
-	linkinfo = addattr_nest(nlh, reqlen, IFLA_LINKINFO);
-
-	err = addattr_l(nlh, reqlen, IFLA_INFO_KIND,
-			drv_name, sizeof(drv_name) - 1);
-	if (err)
-		return err;
-
-	addattr_nest_end(nlh, linkinfo);
-
-	return 0;
-}
-
-static int print_tuntap(struct nlmsghdr *n, void *arg)
-{
-	struct ifinfomsg *ifi = NLMSG_DATA(n);
-	struct rtattr *tb[IFLA_MAX+1];
-	struct rtattr *linkinfo[IFLA_INFO_MAX+1];
-	const char *name, *kind;
-	long flags, owner = -1, group = -1;
-
-	if (n->nlmsg_type != RTM_NEWLINK && n->nlmsg_type != RTM_DELLINK)
-		return 0;
-
-	if (n->nlmsg_len < NLMSG_LENGTH(sizeof(*ifi)))
-		return -1;
-
-	switch (ifi->ifi_type) {
-	case ARPHRD_NONE:
-	case ARPHRD_ETHER:
-		break;
-	default:
-		return 0;
-	}
-
-	parse_rtattr(tb, IFLA_MAX, IFLA_RTA(ifi), IFLA_PAYLOAD(n));
-
-	if (!tb[IFLA_IFNAME])
-		return 0;
-
-	if (!tb[IFLA_LINKINFO])
-		return 0;
-
-	parse_rtattr_nested(linkinfo, IFLA_INFO_MAX, tb[IFLA_LINKINFO]);
-
-	if (!linkinfo[IFLA_INFO_KIND])
-		return 0;
-
-	kind = rta_getattr_str(linkinfo[IFLA_INFO_KIND]);
-	if (strcmp(kind, drv_name))
-		return 0;
-
-	name = rta_getattr_str(tb[IFLA_IFNAME]);
-
-	if (read_prop(name, "tun_flags", &flags))
-		return 0;
-	if (read_prop(name, "owner", &owner))
-		return 0;
-	if (read_prop(name, "group", &group))
-		return 0;
-
-	open_json_object(NULL);
-	print_color_string(PRINT_ANY, COLOR_IFNAME,
-			   "ifname", "%s:", name);
-	print_flags(flags);
-	if (owner != -1)
-		print_u64(PRINT_ANY, "user",
-			   " user %ld", owner);
-	if (group != -1)
-		print_u64(PRINT_ANY, "group",
-			   " group %ld", group);
-
-	if (show_details) {
-		print_string(PRINT_FP, NULL,
-			     "%s\tAttached to processes:", _SL_);
-		show_processes(name);
-	}
-	close_json_object();
-	print_string(PRINT_FP, NULL, "%s", "\n");
-
-	return 0;
-}
 
 static int do_show(int argc, char **argv)
 {
-	if (rtnl_linkdump_req_filter_fn(&rth, AF_UNSPEC,
-					tuntap_filter_req) < 0) {
-		perror("Cannot send dump request\n");
+	DIR *dir;
+	struct dirent *d;
+	long flags, owner = -1, group = -1;
+
+	dir = opendir("/sys/class/net");
+	if (!dir) {
+		perror("opendir");
 		return -1;
 	}
+	while ((d = readdir(dir))) {
+		if (d->d_name[0] == '.' &&
+		    (d->d_name[1] == 0 || d->d_name[1] == '.'))
+			continue;
 
-	new_json_obj(json);
+		if (read_prop(d->d_name, "tun_flags", &flags))
+			continue;
 
-	if (rtnl_dump_filter(&rth, print_tuntap, NULL) < 0) {
-		fprintf(stderr, "Dump terminated\n");
-		return -1;
+		read_prop(d->d_name, "owner", &owner);
+		read_prop(d->d_name, "group", &group);
+
+		printf("%s:", d->d_name);
+		print_flags(flags);
+		if (owner != -1)
+			printf(" user %ld", owner);
+		if (group != -1)
+			printf(" group %ld", group);
+		printf("\n");
+		if (show_details) {
+			printf("\tAttached to processes:");
+			show_processes(d->d_name);
+			printf("\n");
+		}
 	}
-
-	delete_json_obj();
-	fflush(stdout);
-
+	closedir(dir);
 	return 0;
 }
 
@@ -473,96 +438,3 @@ int do_iptuntap(int argc, char **argv)
 		*argv);
 	exit(-1);
 }
-
-static void print_owner(FILE *f, uid_t uid)
-{
-	struct passwd *pw = getpwuid(uid);
-
-	if (pw)
-		print_string(PRINT_ANY, "user", "user %s ", pw->pw_name);
-	else
-		print_uint(PRINT_ANY, "user", "user %u ", uid);
-}
-
-static void print_group(FILE *f, gid_t gid)
-{
-	struct group *group = getgrgid(gid);
-
-	if (group)
-		print_string(PRINT_ANY, "group", "group %s ", group->gr_name);
-	else
-		print_uint(PRINT_ANY, "group", "group %u ", gid);
-}
-
-static void print_mq(FILE *f, struct rtattr *tb[])
-{
-	if (!tb[IFLA_TUN_MULTI_QUEUE] ||
-	    !rta_getattr_u8(tb[IFLA_TUN_MULTI_QUEUE])) {
-		if (is_json_context())
-			print_bool(PRINT_JSON, "multi_queue", NULL, false);
-		return;
-	}
-
-	print_bool(PRINT_ANY, "multi_queue", "multi_queue ", true);
-
-	if (tb[IFLA_TUN_NUM_QUEUES]) {
-		print_uint(PRINT_ANY, "numqueues", "numqueues %u ",
-			   rta_getattr_u32(tb[IFLA_TUN_NUM_QUEUES]));
-	}
-
-	if (tb[IFLA_TUN_NUM_DISABLED_QUEUES]) {
-		print_uint(PRINT_ANY, "numdisabled", "numdisabled %u ",
-			   rta_getattr_u32(tb[IFLA_TUN_NUM_DISABLED_QUEUES]));
-	}
-}
-
-static void print_type(FILE *f, __u8 type)
-{
-	SPRINT_BUF(buf);
-	const char *str = buf;
-
-	if (type == IFF_TUN)
-		str = "tun";
-	else if (type == IFF_TAP)
-		str = "tap";
-	else
-		snprintf(buf, sizeof(buf), "UNKNOWN:%hhu", type);
-
-	print_string(PRINT_ANY, "type", "type %s ", str);
-}
-
-static void tun_print_opt(struct link_util *lu, FILE *f, struct rtattr *tb[])
-{
-	if (!tb)
-		return;
-
-	if (tb[IFLA_TUN_TYPE])
-		print_type(f, rta_getattr_u8(tb[IFLA_TUN_TYPE]));
-
-	if (tb[IFLA_TUN_PI])
-		print_on_off(PRINT_ANY, "pi", "pi %s ",
-			     rta_getattr_u8(tb[IFLA_TUN_PI]));
-
-	if (tb[IFLA_TUN_VNET_HDR]) {
-		print_on_off(PRINT_ANY, "vnet_hdr", "vnet_hdr %s ",
-			     rta_getattr_u8(tb[IFLA_TUN_VNET_HDR]));
-	}
-
-	print_mq(f, tb);
-
-	if (tb[IFLA_TUN_PERSIST])
-		print_on_off(PRINT_ANY, "persist", "persist %s ",
-			     rta_getattr_u8(tb[IFLA_TUN_PERSIST]));
-
-	if (tb[IFLA_TUN_OWNER])
-		print_owner(f, rta_getattr_u32(tb[IFLA_TUN_OWNER]));
-
-	if (tb[IFLA_TUN_GROUP])
-		print_group(f, rta_getattr_u32(tb[IFLA_TUN_GROUP]));
-}
-
-struct link_util tun_link_util = {
-	.id = "tun",
-	.maxattr = IFLA_TUN_MAX,
-	.print_opt = tun_print_opt,
-};

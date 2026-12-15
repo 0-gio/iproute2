@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <syslog.h>
 #include <fcntl.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -43,15 +44,14 @@ static void usage(void);
 
 static void usage(void)
 {
-	fprintf(stderr,
-		"Usage: tc class [ add | del | change | replace | show ] dev STRING\n"
-		"       [ classid CLASSID ] [ root | parent CLASSID ]\n"
-		"       [ [ QDISC_KIND ] [ help | OPTIONS ] ]\n"
-		"\n"
-		"       tc class show [ dev STRING ] [ root | parent CLASSID ]\n"
-		"Where:\n"
-		"QDISC_KIND := { prio | cbq | etc. }\n"
-		"OPTIONS := ... try tc class add <desired QDISC_KIND> help\n");
+	fprintf(stderr, "Usage: tc class [ add | del | change | replace | show ] dev STRING\n");
+	fprintf(stderr, "       [ classid CLASSID ] [ root | parent CLASSID ]\n");
+	fprintf(stderr, "       [ [ QDISC_KIND ] [ help | OPTIONS ] ]\n");
+	fprintf(stderr, "\n");
+	fprintf(stderr, "       tc class show [ dev STRING ] [ root | parent CLASSID ]\n");
+	fprintf(stderr, "Where:\n");
+	fprintf(stderr, "QDISC_KIND := { prio | cbq | etc. }\n");
+	fprintf(stderr, "OPTIONS := ... try tc class add <desired QDISC_KIND> help\n");
 }
 
 static int tc_class_modify(int cmd, unsigned int flags, int argc, char **argv)
@@ -68,8 +68,8 @@ static int tc_class_modify(int cmd, unsigned int flags, int argc, char **argv)
 	};
 	struct qdisc_util *q = NULL;
 	struct tc_estimator est = {};
-	char  d[IFNAMSIZ] = {};
-	char  k[FILTER_NAMESZ] = {};
+	char  d[16] = {};
+	char  k[16] = {};
 
 	while (argc > 0) {
 		if (strcmp(*argv, "dev") == 0) {
@@ -129,7 +129,7 @@ static int tc_class_modify(int cmd, unsigned int flags, int argc, char **argv)
 			fprintf(stderr, "Error: Qdisc \"%s\" is classless.\n", k);
 			return 1;
 		}
-		if (q->parse_copt(q, argc, argv, &req.n, d))
+		if (q->parse_copt(q, argc, argv, &req.n))
 			return 1;
 	} else {
 		if (argc) {
@@ -143,20 +143,21 @@ static int tc_class_modify(int cmd, unsigned int flags, int argc, char **argv)
 	if (d[0])  {
 		ll_init_map(&rth);
 
-		req.t.tcm_ifindex = ll_name_to_index(d);
-		if (!req.t.tcm_ifindex)
-			return -nodev(d);
+		if ((req.t.tcm_ifindex = ll_name_to_index(d)) == 0) {
+			fprintf(stderr, "Cannot find device \"%s\"\n", d);
+			return 1;
+		}
 	}
 
-	if (rtnl_talk(&rth, &req.n, NULL) < 0)
+	if (rtnl_talk(&rth, &req.n, NULL, 0) < 0)
 		return 2;
 
 	return 0;
 }
 
-static int filter_ifindex;
-static __u32 filter_qdisc;
-static __u32 filter_classid;
+int filter_ifindex;
+__u32 filter_qdisc;
+__u32 filter_classid;
 
 static void graph_node_add(__u32 parent_id, __u32 id, void *data,
 		int len)
@@ -219,7 +220,7 @@ static void graph_cls_show(FILE *fp, char *buf, struct hlist_head *root_list,
 	char cls_id_str[256] = {};
 	struct rtattr *tb[TCA_MAX + 1];
 	struct qdisc_util *q;
-	char str[300] = {};
+	char str[100] = {};
 
 	hlist_for_each_safe(n, tmp_cls, root_list) {
 		struct hlist_node *c, *tmp_chld;
@@ -242,12 +243,11 @@ static void graph_cls_show(FILE *fp, char *buf, struct hlist_head *root_list,
 		graph_indent(buf, cls, 0, 0);
 
 		print_tc_classid(cls_id_str, sizeof(cls_id_str), cls->id);
-		snprintf(str, sizeof(str),
-			 "+---(%s)", cls_id_str);
+		sprintf(str, "+---(%s)", cls_id_str);
 		strcat(buf, str);
 
-		parse_rtattr_flags(tb, TCA_MAX, (struct rtattr *)cls->data,
-				   cls->data_len, NLA_F_NESTED);
+		parse_rtattr(tb, TCA_MAX, (struct rtattr *)cls->data,
+				cls->data_len);
 
 		if (tb[TCA_KIND] == NULL) {
 			strcat(buf, " [unknown qdisc kind] ");
@@ -297,7 +297,8 @@ static void graph_cls_show(FILE *fp, char *buf, struct hlist_head *root_list,
 	}
 }
 
-int print_class(struct nlmsghdr *n, void *arg)
+int print_class(const struct sockaddr_nl *who,
+		       struct nlmsghdr *n, void *arg)
 {
 	FILE *fp = (FILE *)arg;
 	struct tcmsg *t = NLMSG_DATA(n);
@@ -327,7 +328,7 @@ int print_class(struct nlmsghdr *n, void *arg)
 	if (filter_classid && t->tcm_handle != filter_classid)
 		return 0;
 
-	parse_rtattr_flags(tb, TCA_MAX, TCA_RTA(t), len, NLA_F_NESTED);
+	parse_rtattr(tb, TCA_MAX, TCA_RTA(t), len);
 
 	if (tb[TCA_KIND] == NULL) {
 		fprintf(stderr, "print_class: NULL kind\n");
@@ -388,7 +389,7 @@ int print_class(struct nlmsghdr *n, void *arg)
 static int tc_class_list(int argc, char **argv)
 {
 	struct tcmsg t = { .tcm_family = AF_UNSPEC };
-	char d[IFNAMSIZ] = {};
+	char d[16] = {};
 	char buf[1024] = {0};
 
 	filter_qdisc = 0;
@@ -440,9 +441,10 @@ static int tc_class_list(int argc, char **argv)
 	ll_init_map(&rth);
 
 	if (d[0]) {
-		t.tcm_ifindex = ll_name_to_index(d);
-		if (!t.tcm_ifindex)
-			return -nodev(d);
+		if ((t.tcm_ifindex = ll_name_to_index(d)) == 0) {
+			fprintf(stderr, "Cannot find device \"%s\"\n", d);
+			return 1;
+		}
 		filter_ifindex = t.tcm_ifindex;
 	}
 

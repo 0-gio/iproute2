@@ -13,9 +13,11 @@
 #include <string.h>
 #include <errno.h>
 
+#include <libmnl/libmnl.h>
+
 #include "cmdl.h"
 
-static const struct cmd *find_cmd(const struct cmd *cmds, char *str)
+const struct cmd *find_cmd(const struct cmd *cmds, char *str)
 {
 	const struct cmd *c;
 	const struct cmd *match = NULL;
@@ -31,7 +33,7 @@ static const struct cmd *find_cmd(const struct cmd *cmds, char *str)
 	return match;
 }
 
-struct opt *find_opt(struct opt *opts, char *str)
+static struct opt *find_opt(struct opt *opts, char *str)
 {
 	struct opt *o;
 	struct opt *match = NULL;

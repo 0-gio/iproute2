@@ -28,23 +28,14 @@ ip-route \- routing table management
 
 .ti -8
 .B  ip route get
-.I ROUTE_GET_FLAGS
 .IR ADDRESS " [ "
 .BI from " ADDRESS " iif " STRING"
 .RB " ] [ " oif
 .IR STRING " ] [ "
-.B  mark
-.IR MARK " ] [ "
 .B  tos
 .IR TOS " ] [ "
 .B  vrf
-.IR NAME " ] [ "
-.B  ipproto
-.IR PROTOCOL " ] [ "
-.B  sport
-.IR NUMBER " ] [ "
-.B  dport
-.IR NUMBER " ] "
+.IR NAME " ] "
 
 .ti -8
 .BR "ip route" " { " add " | " del " | " change " | " append " | "\
@@ -84,14 +75,10 @@ replace " } "
 .B  scope
 .IR SCOPE " ] [ "
 .B  metric
-.IR METRIC " ] [ "
-.B  ttl-propagate
-.RB "{ " enabled " | " disabled " } ]"
+.IR METRIC " ]"
 
 .ti -8
-.IR INFO_SPEC " := { " NH " | "
-.B nhid
-.IR ID " } " "OPTIONS FLAGS" " ["
+.IR INFO_SPEC " := " "NH OPTIONS FLAGS" " ["
 .B  nexthop
 .IR NH " ] ..."
 
@@ -109,7 +96,7 @@ replace " } "
 
 .ti -8
 .IR FAMILY " := [ "
-.BR inet " | " inet6 " | " mpls " | " bridge " | " link " ]"
+.BR inet " | " inet6 " | " ipx " | " dnet " | " mpls " | " bridge " | " link " ]"
 
 .ti -8
 .IR OPTIONS " := " FLAGS " [ "
@@ -133,7 +120,7 @@ replace " } "
 .B  cwnd
 .IR NUMBER " ] [ "
 .B  ssthresh
-.IR NUMBER " ] [ "
+.IR REALM " ] [ "
 .B  realms
 .IR REALM " ] [ "
 .B  rto_min
@@ -151,9 +138,7 @@ replace " } "
 .B  pref
 .IR PREF " ] [ "
 .B  expires
-.IR TIME " ] ["
-.B  fastopen_no_cookie
-.IR BOOL " ]"
+.IR TIME " ]"
 
 .ti -8
 .IR TYPE " := [ "
@@ -189,15 +174,12 @@ throw " | " unreachable " | " prohibit " | " blackhole " | " nat " ]"
 
 .ti -8
 .IR ENCAP " := [ "
-.IR ENCAP_MPLS " | " ENCAP_IP " | " ENCAP_BPF " | "
-.IR ENCAP_SEG6 " | " ENCAP_SEG6LOCAL " | " ENCAP_IOAM6 " ] "
+.IR MPLS " | " IP " ]"
 
 .ti -8
 .IR ENCAP_MPLS " := "
 .BR mpls " [ "
-.IR LABEL " ] ["
-.B  ttl
-.IR TTL " ]"
+.IR LABEL " ]"
 
 .ti -8
 .IR ENCAP_IP " := "
@@ -206,60 +188,10 @@ throw " | " unreachable " | " prohibit " | " blackhole " | " nat " ]"
 .IR TUNNEL_ID
 .B  dst
 .IR REMOTE_IP " [ "
-.B src
-.IR SRC " ] ["
 .B tos
 .IR TOS " ] ["
 .B  ttl
 .IR TTL " ]"
-
-.ti -8
-.IR ENCAP_BPF " := "
-.BR bpf " [ "
-.B in
-.IR PROG " ] ["
-.B out
-.IR PROG " ] ["
-.B xmit
-.IR PROG " ] ["
-.B headroom
-.IR SIZE " ]"
-
-.ti -8
-.IR ENCAP_SEG6 " := "
-.B seg6
-.BR mode " [ "
-.BR encap " | " inline " | " l2encap " ] "
-.B segs
-.IR SEGMENTS " [ "
-.B hmac
-.IR KEYID " ]"
-
-.ti -8
-.IR ENCAP_SEG6LOCAL " := "
-.B seg6local
-.BR action
-.IR SEG6_ACTION " [ "
-.IR SEG6_ACTION_PARAM " ] [ "
-.BR count " ] "
-
-.ti -8
-.IR ENCAP_IOAM6 " := "
-.B ioam6
-.BR trace
-.BR prealloc
-.BR type
-.IR IOAM6_TRACE_TYPE
-.BR ns
-.IR IOAM6_NAMESPACE
-.BR size
-.IR IOAM6_TRACE_SIZE
-
-.ti -8
-.IR ROUTE_GET_FLAGS " := "
-.BR " [ "
-.BR fibmatch
-.BR " ] "
 
 .SH DESCRIPTION
 .B ip route
@@ -350,7 +282,7 @@ normal routing tables.
 .P
 .B Route tables:
 Linux-2.x can pack routes into several routing tables identified
-by a number in the range from 1 to 2^32-1 or by name from the file
+by a number in the range from 1 to 2^31 or by name from the file
 .B @SYSCONFDIR@/rt_tables
 By default all normal routes are inserted into the
 .B main
@@ -422,7 +354,7 @@ from
 .BI preference " NUMBER"
 the preference value of the route.
 .I NUMBER
-is an arbitrary 32bit number, where routes with lower values are preferred.
+is an arbitrary 32bit number.
 
 .TP
 .BI table " TABLEID"
@@ -501,43 +433,43 @@ seconds and ms, msec or msecs to specify milliseconds.
 
 
 .TP
-.BI rttvar " TIME " "(Linux 2.3.15+ only)"
+.BI rttvar " TIME " "(2.3.15+ only)"
 the initial RTT variance estimate. Values are specified as with
 .BI rtt
 above.
 
 .TP
-.BI rto_min " TIME " "(Linux 2.6.23+ only)"
+.BI rto_min " TIME " "(2.6.23+ only)"
 the minimum TCP Retransmission TimeOut to use when communicating with this
 destination. Values are specified as with
 .BI rtt
 above.
 
 .TP
-.BI ssthresh " NUMBER " "(Linux 2.3.15+ only)"
+.BI ssthresh " NUMBER " "(2.3.15+ only)"
 an estimate for the initial slow start threshold.
 
 .TP
-.BI cwnd " NUMBER " "(Linux 2.3.15+ only)"
+.BI cwnd " NUMBER " "(2.3.15+ only)"
 the clamp for congestion window. It is ignored if the
 .B lock
 flag is not used.
 
 .TP
-.BI initcwnd " NUMBER " "(Linux 2.5.70+ only)"
+.BI initcwnd " NUMBER " "(2.5.70+ only)"
 the initial congestion window size for connections to this destination.
 Actual window size is this value multiplied by the MSS
 (``Maximal Segment Size'') for same connection. The default is
 zero, meaning to use the values specified in RFC2414.
 
 .TP
-.BI initrwnd " NUMBER " "(Linux 2.6.33+ only)"
+.BI initrwnd " NUMBER " "(2.6.33+ only)"
 the initial receive window size for connections to this destination.
 Actual window size is this value multiplied by the MSS of the connection.
 The default value is zero, meaning to use Slow Start value.
 
 .TP
-.BI features " FEATURES " (Linux 3.18+ only)
+.BI features " FEATURES " (3.18+ only)
 Enable or disable per-route features. Only available feature at this
 time is
 .B ecn
@@ -549,17 +481,13 @@ also be used even if the
 sysctl is set to 0.
 
 .TP
-.BI quickack " BOOL " "(Linux 3.11+ only)"
+.BI quickack " BOOL " "(3.11+ only)"
 Enable or disable quick ack for connections to this destination.
 
 .TP
-.BI fastopen_no_cookie " BOOL " "(Linux 4.15+ only)"
-Enable TCP Fastopen without a cookie for connections to this destination.
-
+.BI congctl " NAME " "(3.20+ only)"
 .TP
-.BI congctl " NAME " "(Linux 3.20+ only)"
-.TP
-.BI "congctl lock" " NAME " "(Linux 3.20+ only)"
+.BI "congctl lock" " NAME " "(3.20+ only)"
 Sets a specific TCP congestion control algorithm only for a given destination.
 If not specified, Linux keeps the current global default TCP congestion control
 algorithm, or the one set from the application. If the modifier
@@ -572,14 +500,14 @@ control algorithm for that destination, thus it will be enforced/guaranteed to
 use the proposed algorithm.
 
 .TP
-.BI advmss " NUMBER " "(Linux 2.3.15+ only)"
+.BI advmss " NUMBER " "(2.3.15+ only)"
 the MSS ('Maximal Segment Size') to advertise to these
 destinations when establishing TCP connections. If it is not given,
 Linux uses a default value calculated from the first hop device MTU.
 (If the path to these destination is asymmetric, this guess may be wrong.)
 
 .TP
-.BI reordering " NUMBER " "(Linux 2.3.15+ only)"
+.BI reordering " NUMBER " "(2.3.15+ only)"
 Maximal reordering on the path to this destination.
 If it is not given, Linux uses the value selected with
 .B sysctl
@@ -606,15 +534,6 @@ argument lists:
 - is a weight for this element of a multipath
 route reflecting its relative bandwidth or quality.
 .in -8
-
-The internal buffer used in iproute2 limits the maximum number of nexthops that
-may be specified in one go. If only
-.I ADDRESS
-is given, the current buffer size allows for 144 IPv6 nexthops and 253 IPv4
-ones. For IPv4, this effectively limits the number of nexthops possible per
-route. With IPv6, further nexthops may be appended to the same route via
-.B "ip route append"
-command.
 
 .TP
 .BI scope " SCOPE_VAL"
@@ -704,10 +623,6 @@ Discovery messages. Namely:
 .sp
 
 .TP
-.BI nhid " ID"
-use nexthop object with given id as nexthop specification.
-.sp
-.TP
 .BI encap " ENCAPTYPE ENCAPHDR"
 attach tunnel encapsulation attributes to this route.
 .sp
@@ -721,17 +636,6 @@ is a string specifying the supported encapsulation type. Namely:
 .BI ip
 - IP encapsulation (Geneve, GRE, VXLAN, ...)
 .sp
-.BI bpf
-- Execution of BPF program
-.sp
-.BI seg6
-- encapsulation type IPv6 Segment Routing
-.sp
-.BI seg6local
-- local SRv6 segment processing
-.sp
-.BI ioam6
-- encapsulation type IPv6 IOAM
 
 .in -8
 .I ENCAPHDR
@@ -744,11 +648,6 @@ is a set of encapsulation attributes specific to the
 .I MPLSLABEL
 - mpls label stack with labels separated by
 .I "/"
-.sp
-
-.B ttl
-.I TTL
-- TTL to use for MPLS header or 0 to inherit from IP header
 .in -2
 .sp
 
@@ -758,189 +657,21 @@ is a set of encapsulation attributes specific to the
 .I TUNNEL_ID
 .B  dst
 .IR REMOTE_IP " [ "
-.B src
-.IR SRC " ] ["
 .B tos
 .IR TOS " ] ["
 .B  ttl
-.IR TTL " ] [ "
-.BR key " ] [ " csum " ] [ " seq " ] "
+.IR TTL " ]"
 .in -2
 .sp
-
-.B bpf
-.in +2
-.B in
-.I PROG
-- BPF program to execute for incoming packets
-.sp
-
-.B out
-.I PROG
-- BPF program to execute for outgoing packets
-.sp
-
-.B xmit
-.I PROG
-- BPF program to execute for transmitted packets
-.sp
-
-.B headroom
-.I SIZE
-- Size of header BPF program will attach (xmit)
-.in -2
-.sp
-
-.B seg6
-.in +2
-.B mode inline
-- Directly insert Segment Routing Header after IPv6 header
-.sp
-
-.B mode encap
-- Encapsulate packet in an outer IPv6 header with SRH
-.sp
-
-.B mode l2encap
-- Encapsulate ingress L2 frame within an outer IPv6 header and SRH
-.sp
-
-.I SEGMENTS
-- List of comma-separated IPv6 addresses
-.sp
-
-.I KEYID
-- Numerical value in decimal representation. See \fBip-sr\fR(8).
-.in -2
-.sp
-
-.B seg6local
-.in +2
-.IR SEG6_ACTION " [ "
-.IR SEG6_ACTION_PARAM " ] [ "
-.BR count " ] "
-- Operation to perform on matching packets. The optional \fBcount\fR
-attribute is used to collect statistics on the processing of actions.
-Three counters are implemented: 1) packets correctly processed;
-2) bytes correctly processed; 3) packets that cause a processing error
-(i.e., missing SID List, wrong SID List, etc). To retrieve the counters
-related to an action use the \fB-s\fR flag in the \fBshow\fR command.
-The following actions are currently supported (\fBLinux 4.14+ only\fR).
-.in +2
-
-.B End
-- Regular SRv6 processing as intermediate segment endpoint.
-This action only accepts packets with a non-zero Segments Left
-value. Other matching packets are dropped.
-
-.B End.X nh6
-.I NEXTHOP
-- Regular SRv6 processing as intermediate segment endpoint.
-Additionally, forward processed packets to given next-hop.
-This action only accepts packets with a non-zero Segments Left
-value. Other matching packets are dropped.
-
-.B End.DX6 nh6
-.I NEXTHOP
-- Decapsulate inner IPv6 packet and forward it to the
-specified next-hop. If the argument is set to ::, then
-the next-hop is selected according to the local selection
-rules. This action only accepts packets with either a zero Segments
-Left value or no SRH at all, and an inner IPv6 packet. Other
-matching packets are dropped.
-
-.BR End.DT6 " { " table " | " vrftable " } "
-.I TABLEID
-- Decapsulate the inner IPv6 packet and forward it according to the
-specified lookup table.
-.I TABLEID
-is either a number or a string from the file
-.BR "@SYSCONFDIR@/rt_tables" .
-If
-.B vrftable
-is used, the argument must be a VRF device associated with
-the table id. Moreover, the VRF table associated with the
-table id must be configured with the VRF strict mode turned
-on (net.vrf.strict_mode=1). This action only accepts packets
-with either a zero Segments Left value or no SRH at all,
-and an inner IPv6 packet. Other matching packets are dropped.
-
-.B End.DT4 vrftable
-.I TABLEID
-- Decapsulate the inner IPv4 packet and forward it according to the
-specified lookup table.
-.I TABLEID
-is either a number or a string from the file
-.BR "@SYSCONFDIR@/rt_tables" .
-The argument must be a VRF device associated with the table id.
-Moreover, the VRF table associated with the table id must be configured
-with the VRF strict mode turned on (net.vrf.strict_mode=1). This action
-only accepts packets with either a zero Segments Left value or no SRH
-at all, and an inner IPv4 packet. Other matching packets are dropped.
-
-.B End.DT46 vrftable
-.I TABLEID
-- Decapsulate the inner IPv4 or IPv6 packet and forward it according
-to the specified lookup table.
-.I TABLEID
-is either a number or a string from the file
-.BR "@SYSCONFDIR@/rt_tables" .
-The argument must be a VRF device associated with the table id.
-Moreover, the VRF table associated with the table id must be configured
-with the VRF strict mode turned on (net.vrf.strict_mode=1). This action
-only accepts packets with either a zero Segments Left value or no SRH
-at all, and an inner IPv4 or IPv6 packet. Other matching packets are
-dropped.
-
-.B End.B6 srh segs
-.IR SEGMENTS " [ "
-.B hmac
-.IR KEYID " ] "
-- Insert the specified SRH immediately after the IPv6 header,
-update the DA with the first segment of the newly inserted SRH,
-then forward the resulting packet. The original SRH is not
-modified. This action only accepts packets with a non-zero
-Segments Left value. Other matching packets are dropped.
-
-.B End.B6.Encaps srh segs
-.IR SEGMENTS " [ "
-.B hmac
-.IR KEYID " ] "
-- Regular SRv6 processing as intermediate segment endpoint.
-Additionally, encapsulate the matching packet within an outer IPv6 header
-followed by the specified SRH. The destination address of the outer IPv6
-header is set to the first segment of the new SRH. The source
-address is set as described in \fBip-sr\fR(8).
-.in -2
-
-.B ioam6
-.in +2
-.I IOAM6_TRACE_TYPE
-- List of IOAM data required in the trace, represented by a bitfield (24 bits).
-.sp
-
-.I IOAM6_NAMESPACE
-- Numerical value to represent an IOAM namespace. See \fBip-ioam\fR(8).
-.sp
-
-.I IOAM6_TRACE_SIZE
-- Size, in octets, of the pre-allocated trace data block.
-.in -4
 
 .in -8
+.RE
 
 .TP
-.BI expires " TIME " "(Linux 4.4+ only)"
+.BI expires " TIME " "(4.4+ only)"
 the route will be deleted after the expires time.
 .B Only
 support IPv6 at present.
-
-.TP
-.BR ttl-propagate " { " enabled " | " disabled " } "
-Control whether TTL should be propagated from any encap into the
-un-encapsulated packet, overriding any global configuration. Only
-supported for MPLS at present.
-.RE
 
 .TP
 ip route delete
@@ -1115,11 +846,6 @@ this command gets a single route to a destination and prints its
 contents exactly as the kernel sees it.
 
 .TP
-.BI fibmatch
-Return full fib lookup matched route. Default is to return the resolved
-dst entry
-
-.TP
 .BI to " ADDRESS " (default)
 the destination address.
 
@@ -1142,25 +868,8 @@ the device from which this packet is expected to arrive.
 force the output device on which this packet will be routed.
 
 .TP
-.BI mark " MARK"
-the firewall mark
-.RB ( "fwmark" )
-
-.TP
 .BI vrf " NAME"
 force the vrf device on which this packet will be routed.
-
-.TP
-.BI ipproto " PROTOCOL"
-ip protocol as seen by the route lookup
-
-.TP
-.BI sport " NUMBER"
-source port as seen by the route lookup
-
-.TP
-.BI dport " NUMBER"
-destination port as seen by the route lookup
 
 .TP
 .B connected
@@ -1237,26 +946,6 @@ be reached on device eth0.
 ip route add 10.1.1.0/30 encap mpls 200/300 via 10.1.1.1 dev eth0
 .RS 4
 Adds an ipv4 route with mpls encapsulation attributes attached to it.
-.RE
-.PP
-ip -6 route add 2001:db8:1::/64 encap seg6 mode encap segs 2001:db8:42::1,2001:db8:ffff::2 dev eth0
-.RS 4
-Adds an IPv6 route with SRv6 encapsulation and two segments attached.
-.RE
-.PP
-ip -6 route add 2001:db8:1::/64 encap seg6local action End.DT46 vrftable 100 dev vrf100
-.RS 4
-Adds an IPv6 route with SRv6 decapsulation and forward with lookup in VRF table.
-.RE
-.PP
-ip -6 route add 2001:db8:1::/64 encap ioam6 trace prealloc type 0x800000 ns 1 size 12 dev eth0
-.RS 4
-Adds an IPv6 route with an IOAM Pre-allocated Trace encapsulation that only includes the hop limit and the node id, configured for the IOAM namespace 1 and a pre-allocated data block of 12 octets.
-.RE
-.PP
-ip route add 10.1.1.0/30 nhid 10
-.RS 4
-Adds an ipv4 route using nexthop object with id 10.
 .RE
 .SH SEE ALSO
 .br

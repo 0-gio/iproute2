@@ -29,8 +29,6 @@ u32 \- universal 32bit traffic control filter
 .IR HANDLE " ] [ "
 .B indev
 .IR ifname " ] [ "
-.BR skip_hw " | "
-.BR skip_sw " ] [ "
 .BR help " ]"
 
 .ti -8
@@ -286,7 +284,7 @@ though inverses this behaviour: the offset is applied always, and
 will fall back to zero.
 .TP
 .BI hashkey " HASHKEY"
-Specify what packet data to use to calculate a hash key for bucket lookup. The
+Spefify what packet data to use to calculate a hash key for bucket lookup. The
 kernel adjusts the value according to the hash table's size. For this to work,
 the option
 .B link
@@ -332,13 +330,6 @@ option.
 .BI indev " ifname"
 Filter on the incoming interface of the packet. Obviously works only for
 forwarded traffic.
-.TP
-.BI skip_sw
-Do not process filter by software. If hardware has no offload support for this
-filter, or TC offload is not enabled for the interface, operation will fail.
-.TP
-.BI skip_hw
-Do not process filter by hardware.
 .TP
 .BI help
 Print a brief help text about possible options.
@@ -490,7 +481,6 @@ Match on source or destination ethernet address. This is dangerous: It assumes
 an ethernet header is present at the start of the packet. This will probably
 lead to unexpected things if used with layer three interfaces like e.g. tun or
 ppp.
-.RE
 .SH EXAMPLES
 .RS
 .EX
