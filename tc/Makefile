@@ -65,6 +65,7 @@ TCMODULES += q_fq.o
 TCMODULES += q_pie.o
 TCMODULES += q_cake.o
 TCMODULES += q_hhf.o
+TCMODULES += q_nss.o
 TCMODULES += e_bpf.o
 ifeq ($(AVM_LLQ) ,y)
 TCMODULES += q_llq.o
