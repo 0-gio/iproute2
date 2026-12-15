@@ -12,9 +12,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <syslog.h>
 #include <fcntl.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
+#include <sys/ioctl.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <string.h>
@@ -75,14 +77,7 @@ __PF(CONTROL,control)
 __PF(IRDA,irda)
 __PF(ECONET,econet)
 __PF(TIPC,tipc)
-__PF(PROFINET,profinet)
 __PF(AOE,aoe)
-__PF(ETHERCAT,ethercat)
-__PF(8021Q,802.1Q)
-__PF(8021AD,802.1ad)
-__PF(MPLS_UC,mpls_uc)
-__PF(MPLS_MC,mpls_mc)
-__PF(TEB,teb)
 
 { 0x8100, "802.1Q" },
 { 0x88cc, "LLDP" },
@@ -97,7 +92,7 @@ const char * ll_proto_n2a(unsigned short id, char *buf, int len)
 
 	id = ntohs(id);
 
-        for (i=0; !numeric && i<sizeof(llproto_names)/sizeof(llproto_names[0]); i++) {
+        for (i=0; i<sizeof(llproto_names)/sizeof(llproto_names[0]); i++) {
                  if (llproto_names[i].id == id)
 			return llproto_names[i].name;
 	}
@@ -105,16 +100,17 @@ const char * ll_proto_n2a(unsigned short id, char *buf, int len)
         return buf;
 }
 
-int ll_proto_a2n(unsigned short *id, const char *buf)
+int ll_proto_a2n(unsigned short *id, char *buf)
 {
         int i;
-        for (i=0; i < sizeof(llproto_names)/sizeof(llproto_names[0]); i++) {
+        for (i=0; i<sizeof(llproto_names)/sizeof(llproto_names[0]); i++) {
                  if (strcasecmp(llproto_names[i].name, buf) == 0) {
 			 *id = htons(llproto_names[i].id);
 			 return 0;
 		 }
 	}
-	if (get_be16(id, buf, 0))
+	if (get_u16(id, buf, 0))
 		return -1;
+	*id = htons(*id);
 	return 0;
 }

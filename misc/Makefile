@@ -1,37 +1,30 @@
-# SPDX-License-Identifier: GPL-2.0
-SSOBJ=ss.o ssfilter_check.o ssfilter.tab.o
+SSOBJ=ss.o ssfilter.o
 LNSTATOBJ=lnstat.o lnstat_util.o
 
-TARGETS=ss nstat ifstat rtacct lnstat
+TARGETS=ss nstat ifstat rtacct arpd lnstat
 
-include ../config.mk
-
-ifeq ($(HAVE_BERKELEY_DB),y)
-	TARGETS += arpd
-endif
+include ../Config
 
 all: $(TARGETS)
 
-ss: $(SSOBJ)
-	$(QUIET_LINK)$(CC) $^ $(LDFLAGS) $(LDLIBS) -o $@
+ss: $(SSOBJ) $(LIBUTIL)
 
 nstat: nstat.c
-	$(QUIET_CC)$(CC) $(CFLAGS) $(CPPFLAGS) $(LDFLAGS) -o nstat nstat.c $(LDLIBS) -lm
+	$(CC) $(CFLAGS) $(LDFLAGS) -o nstat nstat.c -lm
 
 ifstat: ifstat.c
-	$(QUIET_CC)$(CC) $(CFLAGS) $(CPPFLAGS) $(LDFLAGS) -o ifstat ifstat.c $(LDLIBS) -lm
+	$(CC) $(CFLAGS) $(LDFLAGS) -o ifstat ifstat.c $(LIBNETLINK) -lm
 
 rtacct: rtacct.c
-	$(QUIET_CC)$(CC) $(CFLAGS) $(CPPFLAGS) $(LDFLAGS) -o rtacct rtacct.c $(LDLIBS) -lm
+	$(CC) $(CFLAGS) $(LDFLAGS) -o rtacct rtacct.c $(LIBNETLINK) -lm
 
 arpd: arpd.c
-	$(QUIET_CC)$(CC) $(CFLAGS) -I$(DBM_INCLUDE) $(CPPFLAGS) $(LDFLAGS) -o arpd arpd.c $(LDLIBS) -ldb
+	$(CC) $(CFLAGS) -I$(DBM_INCLUDE) $(LDFLAGS) -o arpd arpd.c $(LIBNETLINK) -ldb -lpthread
 
-ssfilter.tab.c: ssfilter.y
-	$(QUIET_YACC)$(YACC) -b ssfilter ssfilter.y
+ssfilter.c: ssfilter.y
+	bison ssfilter.y -o ssfilter.c
 
 lnstat: $(LNSTATOBJ)
-	$(QUIET_LINK)$(CC) $^ $(LDFLAGS) $(LDLIBS) -o $@
 
 install: all
 	install -m 0755 $(TARGETS) $(DESTDIR)$(SBINDIR)

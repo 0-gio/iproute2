@@ -14,7 +14,8 @@
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with this program; if not, see <http://www.gnu.org/licenses>.
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  */
 /*
  * based on ipmonitor.c
@@ -27,30 +28,26 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <netinet/in.h>
-
+#include <linux/xfrm.h>
 #include "utils.h"
 #include "xfrm.h"
 #include "ip_common.h"
 
 static void usage(void) __attribute__((noreturn));
-static int listen_all_nsid;
-static bool nokeys;
 
 static void usage(void)
 {
-	fprintf(stderr,
-		"Usage: ip xfrm monitor [ nokeys ] [ all-nsid ] [ all | OBJECTS | help ]\n"
-		"OBJECTS := { acquire | expire | SA | aevent | policy | report }\n");
+	fprintf(stderr, "Usage: ip xfrm monitor [ all | LISTofXFRM-OBJECTS ]\n");
 	exit(-1);
 }
 
-static int xfrm_acquire_print(struct nlmsghdr *n, void *arg)
+static int xfrm_acquire_print(const struct sockaddr_nl *who,
+			      struct nlmsghdr *n, void *arg)
 {
-	FILE *fp = (FILE *)arg;
+	FILE *fp = (FILE*)arg;
 	struct xfrm_user_acquire *xacq = NLMSG_DATA(n);
 	int len = n->nlmsg_len;
-	struct rtattr *tb[XFRMA_MAX+1];
+	struct rtattr * tb[XFRMA_MAX+1];
 	__u16 family;
 
 	len -= NLMSG_LENGTH(sizeof(*xacq));
@@ -72,7 +69,6 @@ static int xfrm_acquire_print(struct nlmsghdr *n, void *arg)
 	fprintf(fp, "proto %s ", strxf_xfrmproto(xacq->id.proto));
 	if (show_stats > 0 || xacq->id.spi) {
 		__u32 spi = ntohl(xacq->id.spi);
-
 		fprintf(fp, "spi 0x%08x", spi);
 		if (show_stats > 0)
 			fprintf(fp, "(%u)", spi);
@@ -106,9 +102,10 @@ static int xfrm_acquire_print(struct nlmsghdr *n, void *arg)
 	return 0;
 }
 
-static int xfrm_state_flush_print(struct nlmsghdr *n, void *arg)
+static int xfrm_state_flush_print(const struct sockaddr_nl *who,
+				  struct nlmsghdr *n, void *arg)
 {
-	FILE *fp = (FILE *)arg;
+	FILE *fp = (FILE*)arg;
 	struct xfrm_usersa_flush *xsf = NLMSG_DATA(n);
 	int len = n->nlmsg_len;
 	const char *str;
@@ -135,10 +132,11 @@ static int xfrm_state_flush_print(struct nlmsghdr *n, void *arg)
 	return 0;
 }
 
-static int xfrm_policy_flush_print(struct nlmsghdr *n, void *arg)
+static int xfrm_policy_flush_print(const struct sockaddr_nl *who,
+				   struct nlmsghdr *n, void *arg)
 {
-	struct rtattr *tb[XFRMA_MAX+1];
-	FILE *fp = (FILE *)arg;
+	struct rtattr * tb[XFRMA_MAX+1];
+	FILE *fp = (FILE*)arg;
 	int len = n->nlmsg_len;
 
 	len -= NLMSG_SPACE(0);
@@ -159,7 +157,7 @@ static int xfrm_policy_flush_print(struct nlmsghdr *n, void *arg)
 		if (RTA_PAYLOAD(tb[XFRMA_POLICY_TYPE]) < sizeof(*upt))
 			fprintf(fp, "(ERROR truncated)");
 
-		upt = RTA_DATA(tb[XFRMA_POLICY_TYPE]);
+		upt = (struct xfrm_userpolicy_type *)RTA_DATA(tb[XFRMA_POLICY_TYPE]);
 		fprintf(fp, "%s ", strxf_ptype(upt->type));
 	}
 
@@ -172,12 +170,13 @@ static int xfrm_policy_flush_print(struct nlmsghdr *n, void *arg)
 	return 0;
 }
 
-static int xfrm_report_print(struct nlmsghdr *n, void *arg)
+static int xfrm_report_print(const struct sockaddr_nl *who,
+			     struct nlmsghdr *n, void *arg)
 {
-	FILE *fp = (FILE *)arg;
+	FILE *fp = (FILE*)arg;
 	struct xfrm_user_report *xrep = NLMSG_DATA(n);
 	int len = n->nlmsg_len;
-	struct rtattr *tb[XFRMA_MAX+1];
+	struct rtattr * tb[XFRMA_MAX+1];
 	__u16 family;
 
 	len -= NLMSG_LENGTH(sizeof(*xrep));
@@ -199,7 +198,7 @@ static int xfrm_report_print(struct nlmsghdr *n, void *arg)
 
 	parse_rtattr(tb, XFRMA_MAX, XFRMREP_RTA(xrep), len);
 
-	xfrm_xfrma_print(tb, family, fp, "  ", nokeys);
+	xfrm_xfrma_print(tb, family, fp, "  ");
 
 	if (oneline)
 		fprintf(fp, "\n");
@@ -207,10 +206,9 @@ static int xfrm_report_print(struct nlmsghdr *n, void *arg)
 	return 0;
 }
 
-static void xfrm_ae_flags_print(__u32 flags, void *arg)
+void xfrm_ae_flags_print(__u32 flags, void *arg)
 {
-	FILE *fp = (FILE *)arg;
-
+	FILE *fp = (FILE*)arg;
 	fprintf(fp, " (0x%x) ", flags);
 	if (!flags)
 		return;
@@ -223,29 +221,27 @@ static void xfrm_ae_flags_print(__u32 flags, void *arg)
 
 }
 
-static void xfrm_usersa_print(const struct xfrm_usersa_id *sa_id, __u32 reqid, FILE *fp)
+static int xfrm_ae_print(const struct sockaddr_nl *who,
+			     struct nlmsghdr *n, void *arg)
 {
-	fprintf(fp, "dst %s ",
-		rt_addr_n2a(sa_id->family, sizeof(sa_id->daddr), &sa_id->daddr));
-
-	fprintf(fp, " reqid 0x%x", reqid);
-
-	fprintf(fp, " protocol %s ", strxf_proto(sa_id->proto));
-	fprintf(fp, " SPI 0x%x", ntohl(sa_id->spi));
-}
-
-static int xfrm_ae_print(struct nlmsghdr *n, void *arg)
-{
-	FILE *fp = (FILE *)arg;
+	FILE *fp = (FILE*)arg;
 	struct xfrm_aevent_id *id = NLMSG_DATA(n);
+	char abuf[256];
 
 	fprintf(fp, "Async event ");
 	xfrm_ae_flags_print(id->flags, arg);
-	fprintf(fp, "\n\t");
+	fprintf(fp,"\n\t");
+	memset(abuf, '\0', sizeof(abuf));
 	fprintf(fp, "src %s ", rt_addr_n2a(id->sa_id.family,
-					   sizeof(id->saddr), &id->saddr));
-
-	xfrm_usersa_print(&id->sa_id, id->reqid, fp);
+		sizeof(id->saddr), &id->saddr,
+		abuf, sizeof(abuf)));
+	memset(abuf, '\0', sizeof(abuf));
+	fprintf(fp, "dst %s ", rt_addr_n2a(id->sa_id.family,
+		sizeof(id->sa_id.daddr), &id->sa_id.daddr,
+		abuf, sizeof(abuf)));
+	fprintf(fp, " reqid 0x%x", id->reqid);
+	fprintf(fp, " protocol %s ", strxf_proto(id->sa_id.proto));
+	fprintf(fp, " SPI 0x%x", ntohl(id->sa_id.spi));
 
 	fprintf(fp, "\n");
 	fflush(fp);
@@ -253,78 +249,41 @@ static int xfrm_ae_print(struct nlmsghdr *n, void *arg)
 	return 0;
 }
 
-static void xfrm_print_addr(FILE *fp, int family, xfrm_address_t *a)
-{
-	fprintf(fp, "%s", rt_addr_n2a(family, sizeof(*a), a));
-}
-
-static int xfrm_mapping_print(struct nlmsghdr *n, void *arg)
-{
-	FILE *fp = (FILE *)arg;
-	struct xfrm_user_mapping *map = NLMSG_DATA(n);
-
-	fprintf(fp, "Mapping change ");
-	xfrm_print_addr(fp, map->id.family, &map->old_saddr);
-
-	fprintf(fp, ":%d -> ", ntohs(map->old_sport));
-	xfrm_print_addr(fp, map->id.family, &map->new_saddr);
-	fprintf(fp, ":%d\n\t", ntohs(map->new_sport));
-
-	xfrm_usersa_print(&map->id, map->reqid, fp);
-
-	fprintf(fp, "\n");
-	fflush(fp);
-	return 0;
-}
-
-static int xfrm_accept_msg(struct rtnl_ctrl_data *ctrl,
+static int xfrm_accept_msg(const struct sockaddr_nl *who,
 			   struct nlmsghdr *n, void *arg)
 {
-	FILE *fp = (FILE *)arg;
+	FILE *fp = (FILE*)arg;
 
 	if (timestamp)
 		print_timestamp(fp);
-
-	if (listen_all_nsid) {
-		if (ctrl == NULL || ctrl->nsid < 0)
-			fprintf(fp, "[nsid current]");
-		else
-			fprintf(fp, "[nsid %d]", ctrl->nsid);
-	}
 
 	switch (n->nlmsg_type) {
 	case XFRM_MSG_NEWSA:
 	case XFRM_MSG_DELSA:
 	case XFRM_MSG_UPDSA:
 	case XFRM_MSG_EXPIRE:
-		xfrm_state_print(n, arg);
+		xfrm_state_print(who, n, arg);
 		return 0;
 	case XFRM_MSG_NEWPOLICY:
 	case XFRM_MSG_DELPOLICY:
 	case XFRM_MSG_UPDPOLICY:
 	case XFRM_MSG_POLEXPIRE:
-		xfrm_policy_print(n, arg);
+		xfrm_policy_print(who, n, arg);
 		return 0;
 	case XFRM_MSG_ACQUIRE:
-		xfrm_acquire_print(n, arg);
+		xfrm_acquire_print(who, n, arg);
 		return 0;
 	case XFRM_MSG_FLUSHSA:
-		xfrm_state_flush_print(n, arg);
+		xfrm_state_flush_print(who, n, arg);
 		return 0;
 	case XFRM_MSG_FLUSHPOLICY:
-		xfrm_policy_flush_print(n, arg);
+		xfrm_policy_flush_print(who, n, arg);
 		return 0;
 	case XFRM_MSG_REPORT:
-		xfrm_report_print(n, arg);
+		xfrm_report_print(who, n, arg);
 		return 0;
 	case XFRM_MSG_NEWAE:
-		xfrm_ae_print(n, arg);
-		return 0;
-	case XFRM_MSG_MAPPING:
-		xfrm_mapping_print(n, arg);
-		return 0;
-	case XFRM_MSG_GETDEFAULT:
-		xfrm_policy_default_print(n, arg);
+		xfrm_ae_print(who, n, arg);
 		return 0;
 	default:
 		break;
@@ -343,13 +302,13 @@ extern struct rtnl_handle rth;
 int do_xfrm_monitor(int argc, char **argv)
 {
 	char *file = NULL;
-	unsigned int groups = ~((unsigned)0); /* XXX */
-	int lacquire = 0;
-	int lexpire = 0;
-	int laevent = 0;
-	int lpolicy = 0;
-	int lsa = 0;
-	int lreport = 0;
+	unsigned groups = ~((unsigned)0); /* XXX */
+	int lacquire=0;
+	int lexpire=0;
+	int laevent=0;
+	int lpolicy=0;
+	int lsa=0;
+	int lreport=0;
 
 	rtnl_close(&rth);
 
@@ -357,29 +316,23 @@ int do_xfrm_monitor(int argc, char **argv)
 		if (matches(*argv, "file") == 0) {
 			NEXT_ARG();
 			file = *argv;
-		} else if (strcmp(*argv, "nokeys") == 0) {
-			nokeys = true;
-		} else if (strcmp(*argv, "all") == 0) {
-			/* fall out */
-		} else if (matches(*argv, "all-nsid") == 0) {
-			listen_all_nsid = 1;
 		} else if (matches(*argv, "acquire") == 0) {
-			lacquire = 1;
+			lacquire=1;
 			groups = 0;
 		} else if (matches(*argv, "expire") == 0) {
-			lexpire = 1;
+			lexpire=1;
 			groups = 0;
 		} else if (matches(*argv, "SA") == 0) {
-			lsa = 1;
+			lsa=1;
 			groups = 0;
 		} else if (matches(*argv, "aevent") == 0) {
-			laevent = 1;
+			laevent=1;
 			groups = 0;
 		} else if (matches(*argv, "policy") == 0) {
-			lpolicy = 1;
+			lpolicy=1;
 			groups = 0;
 		} else if (matches(*argv, "report") == 0) {
-			lreport = 1;
+			lreport=1;
 			groups = 0;
 		} else if (matches(*argv, "help") == 0) {
 			usage();
@@ -405,24 +358,20 @@ int do_xfrm_monitor(int argc, char **argv)
 
 	if (file) {
 		FILE *fp;
-		int err;
-
 		fp = fopen(file, "r");
 		if (fp == NULL) {
 			perror("Cannot fopen");
 			exit(-1);
 		}
-		err = rtnl_from_file(fp, xfrm_accept_msg, stdout);
-		fclose(fp);
-		return err;
+		return rtnl_from_file(fp, xfrm_accept_msg, (void*)stdout);
 	}
+
+	//ll_init_map(&rth);
 
 	if (rtnl_open_byproto(&rth, groups, NETLINK_XFRM) < 0)
 		exit(1);
-	if (listen_all_nsid && rtnl_listen_all_nsid(&rth) < 0)
-		exit(1);
 
-	if (rtnl_listen(&rth, xfrm_accept_msg, (void *)stdout) < 0)
+	if (rtnl_listen(&rth, xfrm_accept_msg, (void*)stdout) < 0)
 		exit(2);
 
 	return 0;
