@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <syslog.h>
 #include <fcntl.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -27,8 +28,7 @@ static void explain(void)
 	fprintf(stderr, "Usage: ... prio bands NUMBER priomap P1 P2...[multiqueue]\n");
 }
 
-static int prio_parse_opt(struct qdisc_util *qu, int argc, char **argv,
-			  struct nlmsghdr *n, const char *dev)
+static int prio_parse_opt(struct qdisc_util *qu, int argc, char **argv, struct nlmsghdr *n)
 {
 	int pmap_mode = 0;
 	int idx = 0;
@@ -107,17 +107,13 @@ int prio_print_opt(struct qdisc_util *qu, FILE *f, struct rtattr *opt)
 					sizeof(*qopt)))
 		return -1;
 
-	print_uint(PRINT_ANY, "bands", "bands %u ", qopt->bands);
-	open_json_array(PRINT_ANY, "priomap ");
+	fprintf(f, "bands %u priomap ", qopt->bands);
 	for (i = 0; i <= TC_PRIO_MAX; i++)
-		print_uint(PRINT_ANY, NULL, " %d", qopt->priomap[i]);
-	close_json_array(PRINT_ANY, "");
+		fprintf(f, " %d", qopt->priomap[i]);
 
 	if (tb[TCA_PRIO_MQ])
-		print_string(PRINT_FP, NULL, " multiqueue: %s ",
-			     rta_getattr_u8(tb[TCA_PRIO_MQ]) ? "on" : "off");
-	print_bool(PRINT_JSON, "multiqueue", NULL,
-		   tb[TCA_PRIO_MQ] && rta_getattr_u8(tb[TCA_PRIO_MQ]));
+		fprintf(f, " multiqueue: %s ",
+			rta_getattr_u8(tb[TCA_PRIO_MQ]) ? "on" : "off");
 
 	return 0;
 }
