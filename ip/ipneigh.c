@@ -95,9 +95,9 @@ static int flush_update(void)
 static int ipneigh_modify(int cmd, int flags, int argc, char **argv)
 {
 	struct {
-		struct nlmsghdr	n;
-		struct ndmsg		ndm;
-		char  			buf[256];
+		struct nlmsghdr 	n;
+		struct ndmsg 		ndm;
+		char   			buf[256];
 	} req;
 	char  *d = NULL;
 	int dst_ok = 0;
@@ -157,19 +157,14 @@ static int ipneigh_modify(int cmd, int flags, int argc, char **argv)
 		exit(-1);
 	}
 	req.ndm.ndm_family = dst.family;
-	if (addattr_l(&req.n, sizeof(req), NDA_DST, &dst.data, dst.bytelen) < 0)
-		return -1;
+	addattr_l(&req.n, sizeof(req), NDA_DST, &dst.data, dst.bytelen);
 
 	if (lla && strcmp(lla, "null")) {
 		char llabuf[20];
 		int l;
 
 		l = ll_addr_a2n(llabuf, sizeof(llabuf), lla);
-		if (l < 0)
-			return -1;
-
-		if (addattr_l(&req.n, sizeof(req), NDA_LLADDR, llabuf, l) < 0)
-			return -1;
+		addattr_l(&req.n, sizeof(req), NDA_LLADDR, llabuf, l);
 	}
 
 	ll_init_map(&rth);
@@ -179,7 +174,7 @@ static int ipneigh_modify(int cmd, int flags, int argc, char **argv)
 		return -1;
 	}
 
-	if (rtnl_talk(&rth, &req.n, NULL, 0) < 0)
+	if (rtnl_talk(&rth, &req.n, 0, 0, NULL) < 0)
 		exit(2);
 
 	return 0;
@@ -318,11 +313,10 @@ int print_neigh(const struct sockaddr_nl *who, struct nlmsghdr *n, void *arg)
 	return 0;
 }
 
-void ipneigh_reset_filter(int ifindex)
+void ipneigh_reset_filter(void)
 {
 	memset(&filter, 0, sizeof(filter));
 	filter.state = ~0;
-	filter.index = ifindex;
 }
 
 static int do_show_or_flush(int argc, char **argv, int flush)
@@ -331,7 +325,7 @@ static int do_show_or_flush(int argc, char **argv, int flush)
 	int state_given = 0;
 	struct ndmsg ndm = { 0 };
 
-	ipneigh_reset_filter(0);
+	ipneigh_reset_filter();
 
 	if (!filter.family)
 		filter.family = preferred_family;

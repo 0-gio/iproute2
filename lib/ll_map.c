@@ -28,7 +28,7 @@ struct ll_cache {
 	struct hlist_node idx_hash;
 	struct hlist_node name_hash;
 	unsigned	flags;
-	unsigned 	index;
+	int		index;
 	unsigned short	type;
 	char		name[IFNAMSIZ];
 };
@@ -52,7 +52,7 @@ static struct ll_cache *ll_get_by_index(unsigned index)
 	return NULL;
 }
 
-unsigned namehash(const char *str)
+static unsigned namehash(const char *str)
 {
 	unsigned hash = 5381;
 
@@ -173,7 +173,7 @@ int ll_index_to_type(unsigned idx)
 	return im ? im->type : -1;
 }
 
-int ll_index_to_flags(unsigned idx)
+unsigned ll_index_to_flags(unsigned idx)
 {
 	const struct ll_cache *im;
 
