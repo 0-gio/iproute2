@@ -25,19 +25,22 @@
 
 static void explain(void)
 {
-	fprintf(stderr, "Usage: ... <[p|b]fifo | pfifo_head_drop> [ limit NUMBER ]\n");
+	fprintf(stderr, "Usage: ... [p|b]fifo [ limit NUMBER ]\n");
 }
+
+#define usage() return(-1)
 
 static int fifo_parse_opt(struct qdisc_util *qu, int argc, char **argv, struct nlmsghdr *n)
 {
-	int ok = 0;
-	struct tc_fifo_qopt opt = {};
+	int ok=0;
+	struct tc_fifo_qopt opt;
+	memset(&opt, 0, sizeof(opt));
 
 	while (argc > 0) {
 		if (strcmp(*argv, "limit") == 0) {
 			NEXT_ARG();
 			if (get_size(&opt.limit, *argv)) {
-				fprintf(stderr, "%s: Illegal value for \"limit\": \"%s\"\n", qu->id, *argv);
+				fprintf(stderr, "Illegal \"limit\"\n");
 				return -1;
 			}
 			ok++;
@@ -45,7 +48,7 @@ static int fifo_parse_opt(struct qdisc_util *qu, int argc, char **argv, struct n
 			explain();
 			return -1;
 		} else {
-			fprintf(stderr, "%s: unknown parameter \"%s\"\n", qu->id, *argv);
+			fprintf(stderr, "What is \"%s\"?\n", *argv);
 			explain();
 			return -1;
 		}
@@ -84,12 +87,6 @@ struct qdisc_util bfifo_qdisc_util = {
 
 struct qdisc_util pfifo_qdisc_util = {
 	.id = "pfifo",
-	.parse_qopt = fifo_parse_opt,
-	.print_qopt = fifo_print_opt,
-};
-
-struct qdisc_util pfifo_head_drop_qdisc_util = {
-	.id = "pfifo_head_drop",
 	.parse_qopt = fifo_parse_opt,
 	.print_qopt = fifo_print_opt,
 };
