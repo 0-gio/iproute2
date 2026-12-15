@@ -43,7 +43,7 @@ int dump_zeros = 0;
 unsigned long magic_number = 0;
 double W;
 
-static int generic_proc_open(const char *env, const char *name)
+int generic_proc_open(char *env, char *name)
 {
 	char store[1024];
 	char *p = getenv(env);
@@ -52,7 +52,7 @@ static int generic_proc_open(const char *env, const char *name)
 		snprintf(store, sizeof(store)-1, "%s/%s", p, name);
 		p = store;
 	}
-	return open(p, O_RDONLY);
+	return open(store, O_RDONLY);
 }
 
 int net_rtacct_open(void)
@@ -168,7 +168,7 @@ void dump_abs_db(FILE *fp)
 "%-10s "
 "%-10s "
 "\n"
-		       , "Realm", "BytesTo", "PktsTo", "BytesFrom", "PktsFrom");
+		       , "Realm", "BytesTo", "PktsTo", "BytesFrom", "PktsFrom"); 
 		fprintf(fp,
 "%-10s "
 "%-10s "
@@ -176,7 +176,7 @@ void dump_abs_db(FILE *fp)
 "%-10s "
 "%-10s "
 "\n"
-		       , "", "BPSTo", "PPSTo", "BPSFrom", "PPSFrom");
+		       , "", "BPSTo", "PPSTo", "BPSFrom", "PPSFrom"); 
 
 	}
 
@@ -207,10 +207,10 @@ void dump_abs_db(FILE *fp)
 
 		fprintf(fp, "%-10s", rtnl_rtrealm_n2a(realm, b1, sizeof(b1)));
 		for (i = 0; i < 4; i++)
-			format_count(fp, val[i]);
+			format_count(fp, val[i]); 
 		fprintf(fp, "\n%-10s", "");
 		for (i = 0; i < 4; i++)
-			format_rate(fp, rate[i]);
+			format_rate(fp, rate[i]); 
 		fprintf(fp, "\n");
 	}
 }
@@ -230,7 +230,7 @@ void dump_incr_db(FILE *fp)
 "%-10s "
 "%-10s "
 "\n"
-		       , "Realm", "BytesTo", "PktsTo", "BytesFrom", "PktsFrom");
+		       , "Realm", "BytesTo", "PktsTo", "BytesFrom", "PktsFrom"); 
 		fprintf(fp,
 "%-10s "
 "%-10s "
@@ -238,7 +238,7 @@ void dump_incr_db(FILE *fp)
 "%-10s "
 "%-10s "
 "\n"
-		       , "", "BPSTo", "PPSTo", "BPSFrom", "PPSFrom");
+		       , "", "BPSTo", "PPSTo", "BPSFrom", "PPSFrom"); 
 	}
 
 	for (realm=0; realm<256; realm++) {
@@ -282,10 +282,10 @@ void dump_incr_db(FILE *fp)
 
 		fprintf(fp, "%-10s", rtnl_rtrealm_n2a(realm, b1, sizeof(b1)));
 		for (i = 0; i < 4; i++)
-			format_count(fp, rval[i]);
+			format_count(fp, rval[i]); 
 		fprintf(fp, "\n%-10s", "");
 		for (i = 0; i < 4; i++)
-			format_rate(fp, rate[i]);
+			format_rate(fp, rate[i]); 
 		fprintf(fp, "\n");
 	}
 }
@@ -297,7 +297,7 @@ void sigchild(int signo)
 {
 }
 
-/* Server side only: read kernel data, update tables, calculate rates. */
+/* Server side only: read kernel data, update tables, calculate rates. */ 
 
 void update_db(int interval)
 {
@@ -368,9 +368,9 @@ void server_loop(int fd)
 	p.fd = fd;
 	p.events = p.revents = POLLIN;
 
-	sprintf(kern_db->signature,
+	sprintf(kern_db->signature, 
 		"%u.%lu sampling_interval=%d time_const=%d",
-		(unsigned) getpid(), (unsigned long)random(),
+		(unsigned) getpid(), (unsigned long)random(), 
 		scan_interval/1000, time_constant/1000);
 
 	pad_kern_table(kern_db, read_kern_table(kern_db->ival));
@@ -524,10 +524,10 @@ int main(int argc, char *argv[])
 			perror("rtacct: listen");
 			exit(-1);
 		}
-		if (daemon(0, 0)) {
-			perror("rtacct: daemon");
-			exit(-1);
-		}
+		if (fork())
+			exit(0);
+		chdir("/");
+		close(0); close(1); close(2); setsid();
 		signal(SIGPIPE, SIG_IGN);
 		signal(SIGCHLD, sigchild);
 		server_loop(fd);
@@ -535,7 +535,7 @@ int main(int argc, char *argv[])
 	}
 
 	if (getenv("RTACCT_HISTORY"))
-		snprintf(hist_name, sizeof(hist_name), "%s", getenv("RTACCT_HISTORY"));
+		snprintf(hist_name, sizeof(hist_name), getenv("RTACCT_HISTORY"));
 	else
 		sprintf(hist_name, "/tmp/.rtacct.u%d", getuid());
 
@@ -563,10 +563,7 @@ int main(int argc, char *argv[])
 			exit(-1);
 		}
 		if (stb.st_size != sizeof(*hist_db))
-			if (write(fd, kern_db, sizeof(*hist_db)) < 0) {
-				perror("rtacct: write history file");
-				exit(-1);
-			}
+			write(fd, kern_db, sizeof(*hist_db));
 
 		hist_db = mmap(NULL, sizeof(*hist_db),
 			       PROT_READ|PROT_WRITE,
