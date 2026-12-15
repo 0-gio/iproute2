@@ -18,6 +18,7 @@
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <string.h>
+#include <dlfcn.h>
 #include <errno.h>
 
 #include "m_ematch.h"
@@ -155,7 +156,7 @@ static int cmp_print_eopt(FILE *fd, struct tcf_ematch_hdr *hdr, void *data,
 		fprintf(fd, "u8 ");
 	else if (cmp->align == TCF_EM_ALIGN_U16)
 		fprintf(fd, "u16 ");
-	else if (cmp->align == TCF_EM_ALIGN_U32)
+	else if (cmp->align == TCF_EM_ALIGN_U16)
 		fprintf(fd, "u32 ");
 
 	fprintf(fd, "at %d layer %d ", cmp->off, cmp->layer);
