@@ -11,7 +11,7 @@ ip-tunnel - tunnel configuration
 .ti -8
 .BR "ip "
 .RI "[ " OPTIONS " ]"
-.BR "tunnel" " { " add " | " change " | " del " | " show " | " prl " | " 6rd " }"
+.BR "tunnel" " { " add " | " change " | " del " | " show " | " prl " }"
 .RI "[ " NAME " ]"
 .br
 .RB "[ " mode
@@ -42,16 +42,7 @@ ip-tunnel - tunnel configuration
 .B prl-delete
 .IR ADDR " ]"
 .br
-.RB "[ " 6rd-prefix
-.IR ADDR " ] ["
-.B 6rd-relay_prefix
-.IR ADDR " ] [
-.BR 6rd-reset " ]"
-.br
 .RB "[ [" no "]" pmtudisc " ]"
-.RB "[ [" no "]" ignore-df " ]"
-.RB "[ [" no "]" allow-localremote " ]"
-.br
 .RB "[ " dev
 .IR PHYS_DEV " ]"
 
@@ -83,6 +74,9 @@ ip-tunnel - tunnel configuration
 
 .ti -8
 .IR KEY " := { " DOTTED_QUAD " | " NUMBER " }"
+
+.ti -8
+.IR TIME " := " NUMBER "[s|ms]"
 
 .SH DESCRIPTION
 .B tunnel
@@ -179,14 +173,6 @@ with this option: tunneling with a fixed ttl always makes pmtu
 discovery.
 
 .TP
-.B ignore-df
-enable IPv4 DF suppression on this tunnel.
-Normally datagrams that exceed the MTU will be fragmented; the presence
-of the DF flag inhibits this, resulting instead in an ICMP Unreachable
-(Fragmentation Required) message.  Enabling this attribute casues the
-DF flag to be ignored.
-
-.TP
 .BI key " K"
 .TP
 .BI ikey " K"
@@ -243,11 +229,6 @@ set a fixed encapsulation limit. Default is 4.
 .BI flowlabel " FLOWLABEL"
 .RB ( " only IPv6 tunnels " )
 set a fixed flowlabel.
-
-.TP
-.BI allow-localremote
-.RB ( " only IPv6 tunnels " )
-allow remote endpoint on the local host.
 .RE
 
 .TP

@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <syslog.h>
 #include <fcntl.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -23,8 +24,8 @@
 #include "utils.h"
 #include "tc_util.h"
 
-static int hfsc_get_sc(int *, char ***,
-		       struct tc_service_curve *, const char *);
+static int hfsc_get_sc(int *, char ***, struct tc_service_curve *);
+
 
 static void
 explain_qdisc(void)
@@ -70,10 +71,11 @@ explain1(char *arg)
 }
 
 static int
-hfsc_parse_opt(struct qdisc_util *qu, int argc, char **argv,
-	       struct nlmsghdr *n, const char *dev)
+hfsc_parse_opt(struct qdisc_util *qu, int argc, char **argv, struct nlmsghdr *n)
 {
-	struct tc_hfsc_qopt qopt = {};
+	struct tc_hfsc_qopt qopt;
+
+	memset(&qopt, 0, sizeof(qopt));
 
 	while (argc > 0) {
 		if (matches(*argv, "default") == 0) {
@@ -142,30 +144,35 @@ hfsc_print_xstats(struct qdisc_util *qu, FILE *f, struct rtattr *xstats)
 
 static int
 hfsc_parse_class_opt(struct qdisc_util *qu, int argc, char **argv,
-		     struct nlmsghdr *n, const char *dev)
+                     struct nlmsghdr *n)
 {
-	struct tc_service_curve rsc = {}, fsc = {}, usc = {};
-	int rsc_ok = 0, fsc_ok = 0, usc_ok = 0;
+	struct tc_service_curve rsc, fsc, usc;
+	int rsc_ok, fsc_ok, usc_ok;
 	struct rtattr *tail;
+
+	memset(&rsc, 0, sizeof(rsc));
+	memset(&fsc, 0, sizeof(fsc));
+	memset(&usc, 0, sizeof(usc));
+	rsc_ok = fsc_ok = usc_ok = 0;
 
 	while (argc > 0) {
 		if (matches(*argv, "rt") == 0) {
 			NEXT_ARG();
-			if (hfsc_get_sc(&argc, &argv, &rsc, dev) < 0) {
+			if (hfsc_get_sc(&argc, &argv, &rsc) < 0) {
 				explain1("rt");
 				return -1;
 			}
 			rsc_ok = 1;
 		} else if (matches(*argv, "ls") == 0) {
 			NEXT_ARG();
-			if (hfsc_get_sc(&argc, &argv, &fsc, dev) < 0) {
+			if (hfsc_get_sc(&argc, &argv, &fsc) < 0) {
 				explain1("ls");
 				return -1;
 			}
 			fsc_ok = 1;
 		} else if (matches(*argv, "sc") == 0) {
 			NEXT_ARG();
-			if (hfsc_get_sc(&argc, &argv, &rsc, dev) < 0) {
+			if (hfsc_get_sc(&argc, &argv, &rsc) < 0) {
 				explain1("sc");
 				return -1;
 			}
@@ -174,7 +181,7 @@ hfsc_parse_class_opt(struct qdisc_util *qu, int argc, char **argv,
 			fsc_ok = 1;
 		} else if (matches(*argv, "ul") == 0) {
 			NEXT_ARG();
-			if (hfsc_get_sc(&argc, &argv, &usc, dev) < 0) {
+			if (hfsc_get_sc(&argc, &argv, &usc) < 0) {
 				explain1("ul");
 				return -1;
 			}
@@ -196,7 +203,8 @@ hfsc_parse_class_opt(struct qdisc_util *qu, int argc, char **argv,
 		return -1;
 	}
 	if (usc_ok && !fsc_ok) {
-		fprintf(stderr, "HFSC: Upper-limit Service Curve without Link-Share Service Curve\n");
+		fprintf(stderr, "HFSC: Upper-limit Service Curve without "
+		                "Link-Share Service Curve\n");
 		explain_class();
 		return -1;
 	}
@@ -282,8 +290,7 @@ struct qdisc_util hfsc_qdisc_util = {
 };
 
 static int
-hfsc_get_sc1(int *argcp, char ***argvp,
-	     struct tc_service_curve *sc, const char *dev)
+hfsc_get_sc1(int *argcp, char ***argvp, struct tc_service_curve *sc)
 {
 	char **argv = *argvp;
 	int argc = *argcp;
@@ -291,12 +298,7 @@ hfsc_get_sc1(int *argcp, char ***argvp,
 
 	if (matches(*argv, "m1") == 0) {
 		NEXT_ARG();
-		if (strchr(*argv, '%')) {
-			if (get_percent_rate(&m1, *argv, dev)) {
-				explain1("m1");
-				return -1;
-			}
-		} else if (get_rate(&m1, *argv) < 0) {
+		if (get_rate(&m1, *argv) < 0) {
 			explain1("m1");
 			return -1;
 		}
@@ -314,12 +316,7 @@ hfsc_get_sc1(int *argcp, char ***argvp,
 
 	if (matches(*argv, "m2") == 0) {
 		NEXT_ARG();
-		if (strchr(*argv, '%')) {
-			if (get_percent_rate(&m2, *argv, dev)) {
-				explain1("m2");
-				return -1;
-			}
-		} else if (get_rate(&m2, *argv) < 0) {
+		if (get_rate(&m2, *argv) < 0) {
 			explain1("m2");
 			return -1;
 		}
@@ -336,7 +333,7 @@ hfsc_get_sc1(int *argcp, char ***argvp,
 }
 
 static int
-hfsc_get_sc2(int *argcp, char ***argvp, struct tc_service_curve *sc, const char *dev)
+hfsc_get_sc2(int *argcp, char ***argvp, struct tc_service_curve *sc)
 {
 	char **argv = *argvp;
 	int argc = *argcp;
@@ -362,12 +359,7 @@ hfsc_get_sc2(int *argcp, char ***argvp, struct tc_service_curve *sc, const char 
 
 	if (matches(*argv, "rate") == 0) {
 		NEXT_ARG();
-		if (strchr(*argv, '%')) {
-			if (get_percent_rate(&rate, *argv, dev)) {
-				explain1("rate");
-				return -1;
-			}
-		} else if (get_rate(&rate, *argv) < 0) {
+		if (get_rate(&rate, *argv) < 0) {
 			explain1("rate");
 			return -1;
 		}
@@ -403,10 +395,10 @@ hfsc_get_sc2(int *argcp, char ***argvp, struct tc_service_curve *sc, const char 
 }
 
 static int
-hfsc_get_sc(int *argcp, char ***argvp, struct tc_service_curve *sc, const char *dev)
+hfsc_get_sc(int *argcp, char ***argvp, struct tc_service_curve *sc)
 {
-	if (hfsc_get_sc1(argcp, argvp, sc, dev) < 0 &&
-	    hfsc_get_sc2(argcp, argvp, sc, dev) < 0)
+	if (hfsc_get_sc1(argcp, argvp, sc) < 0 &&
+	    hfsc_get_sc2(argcp, argvp, sc) < 0)
 		return -1;
 
 	if (sc->m1 == 0 && sc->m2 == 0) {

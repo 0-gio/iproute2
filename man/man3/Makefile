@@ -1,5 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0
-MAN3PAGES = $(wildcard *.3)
+MAN3PAGES=libnetlink.3
 
 all:
 

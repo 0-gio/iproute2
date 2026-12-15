@@ -10,6 +10,7 @@
  *		Fabio Checconi <fabio@gandalf.sssup.it>
  *
  */
+#include <syslog.h>
 #include <fcntl.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -35,20 +36,25 @@ static void explain_class(void)
 }
 
 static int qfq_parse_opt(struct qdisc_util *qu, int argc, char **argv,
-			 struct nlmsghdr *n, const char *dev)
+			 struct nlmsghdr *n)
 {
-	if (argc > 0) {
-		if (matches(*argv, "help") != 0)
+	while (argc > 0) {
+		if (matches(*argv, "help") == 0) {
+			explain();
+			return -1;
+		} else {
 			fprintf(stderr, "What is \"%s\"?\n", *argv);
-		explain();
-		return -1;
+			explain();
+			return -1;
+		}
+		argc--; argv++;
 	}
 
 	return 0;
 }
 
 static int qfq_parse_class_opt(struct qdisc_util *qu, int argc, char **argv,
-			       struct nlmsghdr *n, const char *dev)
+			       struct nlmsghdr *n)
 {
 	struct rtattr *tail;
 	__u32 tmp;
