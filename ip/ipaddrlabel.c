@@ -26,6 +26,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <syslog.h>
 #include <fcntl.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -38,10 +39,9 @@
 #include "rt_names.h"
 #include "utils.h"
 #include "ip_common.h"
-#include "json_print.h"
 
-#define IFAL_RTA(r)	((struct rtattr *)(((char *)(r)) + NLMSG_ALIGN(sizeof(struct ifaddrlblmsg))))
-#define IFAL_PAYLOAD(n)	NLMSG_PAYLOAD(n, sizeof(struct ifaddrlblmsg))
+#define IFAL_RTA(r)	((struct rtattr*)(((char*)(r)) + NLMSG_ALIGN(sizeof(struct ifaddrlblmsg))))
+#define IFAL_PAYLOAD(n)	NLMSG_PAYLOAD(n,sizeof(struct ifaddrlblmsg))
 
 extern struct rtnl_handle rth;
 
@@ -49,17 +49,17 @@ static void usage(void) __attribute__((noreturn));
 
 static void usage(void)
 {
-	fprintf(stderr,
-		"Usage: ip addrlabel { add | del } prefix PREFIX [ dev DEV ] [ label LABEL ]\n"
-		"       ip addrlabel [ list | flush | help ]\n");
+	fprintf(stderr, "Usage: ip addrlabel [ list | add | del | flush ] prefix PREFIX [ dev DEV ] [ label LABEL ]\n");
 	exit(-1);
 }
 
-int print_addrlabel(struct nlmsghdr *n, void *arg)
+int print_addrlabel(const struct sockaddr_nl *who, struct nlmsghdr *n, void *arg)
 {
+	FILE *fp = (FILE*)arg;
 	struct ifaddrlblmsg *ifal = NLMSG_DATA(n);
 	int len = n->nlmsg_len;
 	struct rtattr *tb[IFAL_MAX+1];
+	char abuf[256];
 
 	if (n->nlmsg_type != RTM_NEWADDRLABEL && n->nlmsg_type != RTM_DELADDRLABEL)
 		return 0;
@@ -70,40 +70,29 @@ int print_addrlabel(struct nlmsghdr *n, void *arg)
 
 	parse_rtattr(tb, IFAL_MAX, IFAL_RTA(ifal), len);
 
-	open_json_object(NULL);
 	if (n->nlmsg_type == RTM_DELADDRLABEL)
-		print_bool(PRINT_ANY, "deleted", "Deleted ", true);
+		fprintf(fp, "Deleted ");
 
 	if (tb[IFAL_ADDRESS]) {
-		const char *host
-			= format_host_rta(ifal->ifal_family,
-					  tb[IFAL_ADDRESS]);
-
-		print_string(PRINT_FP, NULL, "prefix ", NULL);
-		print_color_string(PRINT_ANY,
-				   ifa_family_color(ifal->ifal_family),
-				   "address", "%s", host);
-
-		print_uint(PRINT_ANY, "prefixlen", "/%u ",
-			   ifal->ifal_prefixlen);
+		fprintf(fp, "prefix %s/%u ",
+			format_host(ifal->ifal_family,
+				    RTA_PAYLOAD(tb[IFAL_ADDRESS]),
+				    RTA_DATA(tb[IFAL_ADDRESS]),
+				    abuf, sizeof(abuf)),
+			ifal->ifal_prefixlen);
 	}
 
-	if (ifal->ifal_index) {
-		print_string(PRINT_FP, NULL, "dev ", NULL);
-		print_color_string(PRINT_ANY, COLOR_IFNAME,
-				   "ifname", "%s ",
-				   ll_index_to_name(ifal->ifal_index));
-	}
+	if (ifal->ifal_index)
+		fprintf(fp, "dev %s ", ll_index_to_name(ifal->ifal_index));
 
 	if (tb[IFAL_LABEL] && RTA_PAYLOAD(tb[IFAL_LABEL]) == sizeof(uint32_t)) {
-		uint32_t label = rta_getattr_u32(tb[IFAL_LABEL]);
-
-		print_uint(PRINT_ANY,
-			   "label", "label %u ", label);
+		uint32_t label;
+		memcpy(&label, RTA_DATA(tb[IFAL_LABEL]), sizeof(label));
+		fprintf(fp, "label %u ", label);
 	}
-	print_string(PRINT_FP, NULL, "\n", "");
-	close_json_object();
 
+	fprintf(fp, "\n");
+	fflush(fp);
 	return 0;
 }
 
@@ -119,17 +108,15 @@ static int ipaddrlabel_list(int argc, char **argv)
 		return -1;
 	}
 
-	if (rtnl_addrlbldump_req(&rth, af) < 0) {
+	if (rtnl_wilddump_request(&rth, af, RTM_GETADDRLABEL) < 0) {
 		perror("Cannot send dump request");
 		return 1;
 	}
 
-	new_json_obj(json);
 	if (rtnl_dump_filter(&rth, print_addrlabel, stdout) < 0) {
 		fprintf(stderr, "Dump terminated\n");
 		return 1;
 	}
-	delete_json_obj();
 
 	return 0;
 }
@@ -140,18 +127,23 @@ static int ipaddrlabel_modify(int cmd, int argc, char **argv)
 	struct {
 		struct nlmsghdr	n;
 		struct ifaddrlblmsg	ifal;
-		char			buf[1024];
-	} req = {
-		.n.nlmsg_type = cmd,
-		.n.nlmsg_len = NLMSG_LENGTH(sizeof(struct ifaddrlblmsg)),
-		.n.nlmsg_flags = NLM_F_REQUEST,
-		.ifal.ifal_family = preferred_family,
-	};
+		char  			buf[1024];
+	} req;
 
-	inet_prefix prefix = {};
+	inet_prefix prefix;
 	uint32_t label = 0xffffffffUL;
 	char *p = NULL;
 	char *l = NULL;
+
+	memset(&req, 0, sizeof(req));
+	memset(&prefix, 0, sizeof(prefix));
+
+	req.n.nlmsg_type = cmd;
+	req.n.nlmsg_len = NLMSG_LENGTH(sizeof(struct ifaddrlblmsg));
+	req.n.nlmsg_flags = NLM_F_REQUEST;
+	req.ifal.ifal_family = preferred_family;
+	req.ifal.ifal_prefixlen = 0;
+	req.ifal.ifal_index = 0;
 
 	if (cmd == RTM_NEWADDRLABEL) {
 		req.n.nlmsg_flags |= NLM_F_CREATE|NLM_F_EXCL;
@@ -190,19 +182,19 @@ static int ipaddrlabel_modify(int cmd, int argc, char **argv)
 	if (req.ifal.ifal_family == AF_UNSPEC)
 		req.ifal.ifal_family = AF_INET6;
 
-	if (rtnl_talk(&rth, &req.n, NULL) < 0)
+	if (rtnl_talk(&rth, &req.n, NULL, 0) < 0)
 		return -2;
 
 	return 0;
 }
 
 
-static int flush_addrlabel(struct nlmsghdr *n, void *arg)
+static int flush_addrlabel(const struct sockaddr_nl *who, struct nlmsghdr *n, void *arg)
 {
 	struct rtnl_handle rth2;
 	struct rtmsg *r = NLMSG_DATA(n);
 	int len = n->nlmsg_len;
-	struct rtattr *tb[IFAL_MAX+1];
+	struct rtattr * tb[IFAL_MAX+1];
 
 	len -= NLMSG_LENGTH(sizeof(*r));
 	if (len < 0)
@@ -217,7 +209,7 @@ static int flush_addrlabel(struct nlmsghdr *n, void *arg)
 		if (rtnl_open(&rth2, 0) < 0)
 			return -1;
 
-		if (rtnl_talk(&rth2, n, NULL) < 0)
+		if (rtnl_talk(&rth2, n, NULL, 0) < 0)
 			return -2;
 
 		rtnl_close(&rth2);
@@ -238,7 +230,7 @@ static int ipaddrlabel_flush(int argc, char **argv)
 		return -1;
 	}
 
-	if (rtnl_addrlbldump_req(&rth, af) < 0) {
+	if (rtnl_wilddump_request(&rth, af, RTM_GETADDRLABEL) < 0) {
 		perror("Cannot send dump request");
 		return -1;
 	}

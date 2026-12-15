@@ -21,7 +21,9 @@
 #include <inttypes.h>
 
 #include "utils.h"
+#include "json_print.h"
 #include "tc_util.h"
+#include <avm/avm_pa/pkt_sched_cake.h>
 
 struct cake_preset {
 	char *name;
@@ -75,36 +77,33 @@ static struct cake_preset *find_preset(char *argv)
 static void explain(void)
 {
 	fprintf(stderr,
-		"Usage: ... cake [ bandwidth RATE | unlimited* | autorate-ingress ]\n"
-		"                [ rtt TIME | datacentre | lan | metro | regional |\n"
-		"                  internet* | oceanic | satellite | interplanetary ]\n"
-		"                [ besteffort | diffserv8 | diffserv4 | diffserv3* "
+"Usage: ... cake [ bandwidth RATE | unlimited* | autorate-ingress ]\n"
+"                [ rtt TIME | datacentre | lan | metro | regional |\n"
+"                  internet* | oceanic | satellite | interplanetary ]\n"
+"                [ besteffort | diffserv8 | diffserv4 | diffserv3* \n"
 #ifdef TCA_CAKE_HAVE_FRITZSERV8
-				"| fritzserv8 "
+		"| fritzserv8 "
 #endif
-										"]\n"
-		"                [ flowblind | srchost | dsthost | hosts | flows |\n"
-		"                  dual-srchost | dual-dsthost | triple-isolate* ]\n"
-		"                [ nat | nonat* ]\n"
-		"                [ wash | nowash* ]\n"
-		"                [ split-gso* | no-split-gso ]\n"
-		"                [ ack-filter | ack-filter-aggressive | no-ack-filter* ]\n"
-#ifdef TCA_CAKE_HAVE_ACK_CLFY_PARAMS
-		"                [ avm-ack-clfy {THRESHOLD CLFY_PKTS 70* 40* \n" /* JZ-60349 AVM extension */
-		"                  priomap CLFY_PRIO ACK_PRIO DEFAULT_PRIO default 5 6 7} | no-ack-clfy*]\n"
-#endif
-		"                [ memlimit LIMIT ]\n"
-		"                [ fwmark MASK ]\n"
-		"                [ ptm | atm | noatm* ] [ overhead N | conservative | raw* ]\n"
-		"                [ mpu N ] [ ingress | egress* ]\n"
-		"                (* marks defaults)\n");
+								"]\n"
+"                [ flowblind | srchost | dsthost | hosts | flows |\n"
+"                  dual-srchost | dual-dsthost | triple-isolate* ]\n"
+"                [ nat | nonat* ]\n"
+"                [ wash | nowash* ]\n"
+"                [ split-gso* | no-split-gso ]\n"
+"                [ ack-filter | ack-filter-aggressive | no-ack-filter* ]\n"
+"                [ avm-ack-clfy {THRESHOLD CLFY_PKTS 70* 40* \n" /* JZ-60349 AVM extension */
+"                  priomap CLFY_PRIO ACK_PRIO DEFAULT_PRIO default 5 6 7} | no-ack-clfy*]\n"
+"                [ memlimit LIMIT ]\n"
+"                [ ptm | atm | noatm* ] [ overhead N | conservative | raw* ]\n"
+"                [ mpu N ] [ ingress | egress* ]\n"
+"                (* marks defaults)\n");
 }
 
 /* copied from q_netem.c */
 #define NEXT_IS_NUMBER() (NEXT_ARG_OK() && isdigit(argv[1][0]))
 
 static int cake_parse_opt(struct qdisc_util *qu, int argc, char **argv,
-			  struct nlmsghdr *n, const char *dev)
+			  struct nlmsghdr *n)
 {
 	struct cake_preset *preset, *preset_set = NULL;
 	bool overhead_override = false;
@@ -122,14 +121,11 @@ static int cake_parse_opt(struct qdisc_util *qu, int argc, char **argv,
 	int autorate = -1;
 	int ingress = -1;
 	int overhead = 0;
-	int fwmark = -1;
 	int wash = -1;
 	int nat = -1;
 	int atm = -1;
 	int mpu = 0;
-#ifdef TCA_CAKE_HAVE_ACK_CLFY_PARAMS
 	struct tc_cake_qopt qopt = {0, 70, 40, {5, 6, 7}};
-#endif
 
 	while (argc > 0) {
 		if (strcmp(*argv, "bandwidth") == 0) {
@@ -349,7 +345,6 @@ static int cake_parse_opt(struct qdisc_util *qu, int argc, char **argv,
 			ack_filter = CAKE_ACK_FILTER;
 		} else if (strcmp(*argv, "ack-filter-aggressive") == 0) {
 			ack_filter = CAKE_ACK_AGGRESSIVE;
-#ifdef TCA_CAKE_HAVE_ACK_CLFY_PARAMS
 		} else if (strcmp(*argv, "avm-ack-clfy") == 0) {
 			if(qopt.ack_clfy != 0) {
 				fprintf(stderr,
@@ -405,7 +400,6 @@ static int cake_parse_opt(struct qdisc_util *qu, int argc, char **argv,
 				return -1;
 			}
 			qopt.ack_clfy = -1;
-#endif
 		} else if (strcmp(*argv, "memlimit") == 0) {
 			NEXT_ARG();
 			if (get_size(&memlimit, *argv)) {
@@ -413,16 +407,6 @@ static int cake_parse_opt(struct qdisc_util *qu, int argc, char **argv,
 					"Illegal value for \"memlimit\": \"%s\"\n", *argv);
 				return -1;
 			}
-		} else if (strcmp(*argv, "fwmark") == 0) {
-			unsigned int fwm;
-
-			NEXT_ARG();
-			if (get_u32(&fwm, *argv, 0)) {
-				fprintf(stderr,
-					"Illegal value for \"fwmark\": \"%s\"\n", *argv);
-				return -1;
-			}
-			fwmark = fwm;
 		} else if (strcmp(*argv, "help") == 0) {
 			explain();
 			return -1;
@@ -467,9 +451,6 @@ static int cake_parse_opt(struct qdisc_util *qu, int argc, char **argv,
 	if (memlimit)
 		addattr_l(n, 1024, TCA_CAKE_MEMORY, &memlimit,
 			  sizeof(memlimit));
-	if (fwmark != -1)
-		addattr_l(n, 1024, TCA_CAKE_FWMARK, &fwmark,
-			  sizeof(fwmark));
 	if (nat != -1)
 		addattr_l(n, 1024, TCA_CAKE_NAT, &nat, sizeof(nat));
 	if (wash != -1)
@@ -482,11 +463,9 @@ static int cake_parse_opt(struct qdisc_util *qu, int argc, char **argv,
 	if (ack_filter != -1)
 		addattr_l(n, 1024, TCA_CAKE_ACK_FILTER, &ack_filter,
 			  sizeof(ack_filter));
-#ifdef TCA_CAKE_HAVE_ACK_CLFY_PARAMS
 	if (qopt.ack_clfy != 0) {
 		addattr_l(n, 1024, TCA_CAKE_ACK_CLFY_PARAMS, &qopt, sizeof(qopt));
 	}
-#endif
 
 	tail->rta_len = (void *) NLMSG_TAIL(n) - (void *) tail;
 	return 0;
@@ -508,7 +487,6 @@ static int cake_print_opt(struct qdisc_util *qu, FILE *f, struct rtattr *opt)
 	struct rtattr *tb[TCA_CAKE_MAX + 1];
 	unsigned int interval = 0;
 	unsigned int memlimit = 0;
-	unsigned int fwmark = 0;
 	__u64 bandwidth = 0;
 	int ack_filter = 0;
 	int split_gso = 0;
@@ -520,9 +498,7 @@ static int cake_print_opt(struct qdisc_util *qu, FILE *f, struct rtattr *opt)
 	int mpu = 0;
 	int atm = 0;
 	int nat = 0;
-#ifdef TCA_CAKE_HAVE_ACK_CLFY_PARAMS
 	struct tc_cake_qopt *qopt = NULL;
-#endif
 
 	SPRINT_BUF(b1);
 	SPRINT_BUF(b2);
@@ -610,17 +586,11 @@ static int cake_print_opt(struct qdisc_util *qu, FILE *f, struct rtattr *opt)
 	    RTA_PAYLOAD(tb[TCA_CAKE_RTT]) >= sizeof(__u32)) {
 		interval = rta_getattr_u32(tb[TCA_CAKE_RTT]);
 	}
-	if (tb[TCA_CAKE_FWMARK] &&
-	    RTA_PAYLOAD(tb[TCA_CAKE_FWMARK]) >= sizeof(__u32)) {
-		fwmark = rta_getattr_u32(tb[TCA_CAKE_FWMARK]);
-	}
-#ifdef TCA_CAKE_HAVE_ACK_CLFY_PARAMS
 	if(tb[TCA_CAKE_ACK_CLFY_PARAMS]) {
 		qopt = RTA_DATA(tb[TCA_CAKE_ACK_CLFY_PARAMS]);
 		if(RTA_PAYLOAD(tb[TCA_CAKE_ACK_CLFY_PARAMS]) < sizeof(*qopt))
 			return -1;
 	}
-#endif
 
 	if (wash)
 		print_string(PRINT_FP, NULL, "wash ", NULL);
@@ -640,7 +610,6 @@ static int cake_print_opt(struct qdisc_util *qu, FILE *f, struct rtattr *opt)
 	else
 		print_string(PRINT_ANY, "ack-filter", "no-ack-filter ", "disabled");
 
-#ifdef TCA_CAKE_HAVE_ACK_CLFY_PARAMS
 	if (qopt && qopt->ack_clfy) {
 		int idx;
 
@@ -653,7 +622,6 @@ static int cake_print_opt(struct qdisc_util *qu, FILE *f, struct rtattr *opt)
 		close_json_array(PRINT_ANY, "");
 	} else
 		print_string(PRINT_ANY, "ack-classify", "no-ack-classify ", "disabled");
-#endif
 
 	if (split_gso)
 		print_string(PRINT_FP, NULL, "split-gso ", NULL);
@@ -687,10 +655,6 @@ static int cake_print_opt(struct qdisc_util *qu, FILE *f, struct rtattr *opt)
 		print_string(PRINT_FP, NULL, "memlimit %s",
 			     sprint_size(memlimit, b1));
 	}
-
-	if (fwmark)
-		print_uint(PRINT_FP, NULL, "fwmark 0x%x ", fwmark);
-	print_0xhex(PRINT_JSON, "fwmark", NULL, fwmark);
 
 	return 0;
 }
