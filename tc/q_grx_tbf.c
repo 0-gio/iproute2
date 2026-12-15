@@ -6,7 +6,6 @@
 #include "limits.h"
 #include "tc_util.h"
 #include <linux/offload/sch_grx_tbf.h>
-#include <linux/if_ether.h>
 
 static void explain(void)
 {
@@ -25,7 +24,7 @@ static int grx_tbf_parse_opt(struct qdisc_util *qu, int argc, char **argv, struc
 	int ok = 0;
 	struct tc_grx_tbf_qopt opt = {};
 	unsigned rate = 0, prate = 0, burst = 0, peakburst = 0, limit = 0;
-	signed char overhead = 0;
+	unsigned short overhead = 0;
 
 	while (argc > 0) {
 		if (matches(*argv, "limit") == 0) {
@@ -90,18 +89,11 @@ static int grx_tbf_parse_opt(struct qdisc_util *qu, int argc, char **argv, struc
 		} else if (matches(*argv, "overhead") == 0) {
 			NEXT_ARG();
 			if (overhead) {
-				fprintf(stderr, "grx_tbf: duplicate \"overhead\" specification\n");
+				fprintf(stderr, "tbf: duplicate \"overhead\" specification\n");
 				return -1;
 			}
-			if (get_s8(&overhead, *argv, 10)) {
-				explain1("overhead", *argv);
-				return -1;
-			}
-			if (overhead < -ETH_ZLEN) {
-				fprintf(stderr, "grx_tbf: negative overhead minimum: "
-					"%i (minimal ethernet frame size)\n", -ETH_ZLEN);
-				explain1("overhead", *argv);
-				return -1;
+			if (get_u16(&overhead, *argv, 10)) {
+				explain1("overhead", *argv); return -1;
 			}
 		} else if (strcmp(*argv, "help") == 0) {
 			explain();
@@ -180,7 +172,7 @@ static int grx_tbf_print_opt(struct qdisc_util *qu, FILE *f, struct rtattr *opt)
 	fprintf(f, "burst %s ", sprint_size(qopt->burst, b1));
 	fprintf(f, "peakburst %s ", sprint_size(qopt->peakburst, b1));
 	fprintf(f, "limit %u ", qopt->limit);
-	fprintf(f, "overhead %hhi ", qopt->overhead);
+	fprintf(f, "overhead %u ", qopt->overhead);
 
 	return 0;
 }
