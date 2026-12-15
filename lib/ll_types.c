@@ -12,9 +12,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <syslog.h>
 #include <fcntl.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
+#include <sys/ioctl.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <string.h>
@@ -24,7 +26,6 @@
 #include <linux/sockios.h>
 
 #include "rt_names.h"
-#include "utils.h"
 
 const char * ll_type_n2a(int type, char *buf, int len)
 {
@@ -33,7 +34,7 @@ static const struct {
 	int type;
 	const char *name;
 } arphrd_names[] = {
-__PF(NETROM,netrom)
+{ 0, "generic" },
 __PF(ETHER,ether)
 __PF(EETHER,eether)
 __PF(AX25,ax25)
@@ -99,13 +100,9 @@ __PF(IEEE80211,ieee802.11)
 __PF(IEEE80211_PRISM,ieee802.11/prism)
 __PF(IEEE80211_RADIOTAP,ieee802.11/radiotap)
 __PF(IEEE802154, ieee802.15.4)
-__PF(IEEE802154_MONITOR, ieee802.15.4/monitor)
 __PF(PHONET, phonet)
 __PF(PHONET_PIPE, phonet_pipe)
 __PF(CAIF, caif)
-__PF(IP6GRE, gre6)
-__PF(NETLINK, netlink)
-__PF(6LOWPAN, 6lowpan)
 
 __PF(NONE, none)
 __PF(VOID,void)
@@ -113,7 +110,7 @@ __PF(VOID,void)
 #undef __PF
 
         int i;
-        for (i=0; !numeric && i<sizeof(arphrd_names)/sizeof(arphrd_names[0]); i++) {
+        for (i=0; i<sizeof(arphrd_names)/sizeof(arphrd_names[0]); i++) {
                  if (arphrd_names[i].type == type)
 			return arphrd_names[i].name;
 	}

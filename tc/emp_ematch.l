@@ -1,6 +1,5 @@
-/* SPDX-License-Identifier: GPL-2.0 */
 %{
- #include "emp_ematch.tab.h"
+ #include "emp_ematch.yacc.h"
  #include "m_ematch.h"
 
  extern int ematch_argc;
@@ -137,7 +136,7 @@
 ")"					{
 						return yylval.i = *yytext;
 					}
-[^" \t\r\n()][^ \t\r\n()]*		{
+[^ \t\r\n()]+				{
 						yylval.b = bstr_alloc(yytext);
 						if (yylval.b == NULL)
 							return ERROR;

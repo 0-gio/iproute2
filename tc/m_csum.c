@@ -24,7 +24,8 @@ explain(void)
 {
 	fprintf(stderr, "Usage: ... csum <UPDATE>\n"
 			"Where: UPDATE := <TARGET> [<UPDATE>]\n"
-			"       TARGET := { ip4h | icmp | igmp | tcp | udp | udplite | sctp | <SWEETS> }\n"
+			"       TARGET := { ip4h | icmp | igmp |"
+				" tcp | udp | udplite | <SWEETS> }\n"
 			"       SWEETS := { and | or | \'+\' }\n");
 }
 
@@ -44,7 +45,7 @@ parse_csum_args(int *argc_p, char ***argv_p, struct tc_csum *sel)
 	if (argc <= 0)
 		return -1;
 
-	while (argc > 0) {
+	while(argc > 0) {
 		if ((matches(*argv, "iph") == 0) ||
 		    (matches(*argv, "ip4h") == 0) ||
 		    (matches(*argv, "ipv4h") == 0))
@@ -64,9 +65,6 @@ parse_csum_args(int *argc_p, char ***argv_p, struct tc_csum *sel)
 
 		else if (matches(*argv, "udplite") == 0)
 			sel->update_flags |= TCA_CSUM_UPDATE_FLAG_UDPLITE;
-
-		else if (matches(*argv, "sctp") == 0)
-			sel->update_flags |= TCA_CSUM_UPDATE_FLAG_SCTP;
 
 		else if ((matches(*argv, "and") == 0) ||
 			 (matches(*argv, "or") == 0) ||
@@ -88,12 +86,14 @@ static int
 parse_csum(struct action_util *a, int *argc_p,
 	   char ***argv_p, int tca_id, struct nlmsghdr *n)
 {
-	struct tc_csum sel = {};
+	struct tc_csum sel;
 
 	int argc = *argc_p;
 	char **argv = *argv_p;
 	int ok = 0;
 	struct rtattr *tail;
+
+	memset(&sel, 0, sizeof(sel));
 
 	while (argc > 0) {
 		if (matches(*argv, "csum") == 0) {
@@ -108,7 +108,8 @@ parse_csum(struct action_util *a, int *argc_p,
 			continue;
 		} else if (matches(*argv, "help") == 0) {
 			usage();
-		} else {
+		}
+		else {
 			break;
 		}
 	}
@@ -123,7 +124,30 @@ parse_csum(struct action_util *a, int *argc_p,
 		return -1;
 	}
 
-	parse_action_control_dflt(&argc, &argv, &sel.action, false, TC_ACT_OK);
+	if (argc) {
+		if (matches(*argv, "reclassify") == 0) {
+			sel.action = TC_ACT_RECLASSIFY;
+			argc--;
+			argv++;
+		} else if (matches(*argv, "pipe") == 0) {
+			sel.action = TC_ACT_PIPE;
+			argc--;
+			argv++;
+		} else if (matches(*argv, "drop") == 0 ||
+			matches(*argv, "shot") == 0) {
+			sel.action = TC_ACT_SHOT;
+			argc--;
+			argv++;
+		} else if (matches(*argv, "continue") == 0) {
+			sel.action = TC_ACT_UNSPEC;
+			argc--;
+			argv++;
+		} else if (matches(*argv, "pass") == 0) {
+			sel.action = TC_ACT_OK;
+			argc--;
+			argv++;
+		}
+	}
 
 	if (argc) {
 		if (matches(*argv, "index") == 0) {
@@ -138,9 +162,10 @@ parse_csum(struct action_util *a, int *argc_p,
 		}
 	}
 
-	tail = addattr_nest(n, MAX_MSG, tca_id);
+	tail = NLMSG_TAIL(n);
+	addattr_l(n, MAX_MSG, tca_id, NULL, 0);
 	addattr_l(n, MAX_MSG, TCA_CSUM_PARMS, &sel, sizeof(sel));
-	addattr_nest_end(n, tail);
+	tail->rta_len = (char *)NLMSG_TAIL(n) - (char *)tail;
 
 	*argc_p = argc;
 	*argv_p = argv;
@@ -149,7 +174,7 @@ parse_csum(struct action_util *a, int *argc_p,
 }
 
 static int
-print_csum(struct action_util *au, FILE *f, struct rtattr *arg)
+print_csum(struct action_util *au, FILE * f, struct rtattr *arg)
 {
 	struct tc_csum *sel;
 
@@ -161,19 +186,17 @@ print_csum(struct action_util *au, FILE *f, struct rtattr *arg)
 	char *uflag_4 = "";
 	char *uflag_5 = "";
 	char *uflag_6 = "";
-	char *uflag_7 = "";
-	SPRINT_BUF(buf);
+	SPRINT_BUF(action_buf);
 
 	int uflag_count = 0;
 
-	print_string(PRINT_ANY, "kind", "%s ", "csum");
 	if (arg == NULL)
-		return 0;
+		return -1;
 
 	parse_rtattr_nested(tb, TCA_CSUM_MAX, arg);
 
 	if (tb[TCA_CSUM_PARMS] == NULL) {
-		fprintf(stderr, "Missing csum parameters\n");
+		fprintf(f, "[NULL csum parameters]");
 		return -1;
 	}
 	sel = RTA_DATA(tb[TCA_CSUM_PARMS]);
@@ -189,35 +212,29 @@ print_csum(struct action_util *au, FILE *f, struct rtattr *arg)
 					", " flag_string : flag_string; \
 				uflag_count++;				\
 			}						\
-		} while (0)
+		} while(0)
 	CSUM_UFLAG_BUFFER(uflag_2, TCA_CSUM_UPDATE_FLAG_ICMP, "icmp");
 	CSUM_UFLAG_BUFFER(uflag_3, TCA_CSUM_UPDATE_FLAG_IGMP, "igmp");
-	CSUM_UFLAG_BUFFER(uflag_4, TCA_CSUM_UPDATE_FLAG_TCP, "tcp");
+	CSUM_UFLAG_BUFFER(uflag_4, TCA_CSUM_UPDATE_FLAG_TCP, "tdp");
 	CSUM_UFLAG_BUFFER(uflag_5, TCA_CSUM_UPDATE_FLAG_UDP, "udp");
 	CSUM_UFLAG_BUFFER(uflag_6, TCA_CSUM_UPDATE_FLAG_UDPLITE, "udplite");
-	CSUM_UFLAG_BUFFER(uflag_7, TCA_CSUM_UPDATE_FLAG_SCTP, "sctp");
 	if (!uflag_count) {
 		uflag_1 = "?empty";
 	}
 
-	snprintf(buf, sizeof(buf), "%s%s%s%s%s%s%s",
-		 uflag_1, uflag_2, uflag_3,
-		 uflag_4, uflag_5, uflag_6, uflag_7);
-	print_string(PRINT_ANY, "csum", "(%s) ", buf);
-
-	print_action_control(f, "action ", sel->action, _SL_);
-	print_uint(PRINT_ANY, "index", "\tindex %u", sel->index);
-	print_int(PRINT_ANY, "ref", " ref %d", sel->refcnt);
-	print_int(PRINT_ANY, "bind", " bind %d", sel->bindcnt);
+	fprintf(f, "csum (%s%s%s%s%s%s) action %s\n",
+		uflag_1, uflag_2, uflag_3,
+		uflag_4, uflag_5, uflag_6,
+		action_n2a(sel->action, action_buf, sizeof(action_buf)));
+	fprintf(f, "\tindex %d ref %d bind %d", sel->index, sel->refcnt, sel->bindcnt);
 
 	if (show_stats) {
 		if (tb[TCA_CSUM_TM]) {
 			struct tcf_t *tm = RTA_DATA(tb[TCA_CSUM_TM]);
-
-			print_tm(f, tm);
+			print_tm(f,tm);
 		}
 	}
-	print_nl();
+	fprintf(f, "\n");
 
 	return 0;
 }
