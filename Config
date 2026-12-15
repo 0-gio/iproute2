@@ -1,0 +1,3 @@
+# This file is intentionally empty
+# It is used by upstream iproute. we generate a config.mk to select the SUBDIRS
+# in a wrapper Makefile
