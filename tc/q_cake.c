@@ -44,6 +44,9 @@ static const char * diffserv_names[CAKE_DIFFSERV_MAX] = {
 	[CAKE_DIFFSERV_DIFFSERV3] = "diffserv3",
 	[CAKE_DIFFSERV_DIFFSERV4] = "diffserv4",
 	[CAKE_DIFFSERV_DIFFSERV8] = "diffserv8",
+#ifdef TCA_CAKE_HAVE_FRITZSERV8
+	[CAKE_DIFFSERV_FRITZSERV8] = "fritzserv8",
+#endif
 	[CAKE_DIFFSERV_BESTEFFORT] = "besteffort",
 	[CAKE_DIFFSERV_PRECEDENCE] = "precedence",
 };
@@ -75,7 +78,11 @@ static void explain(void)
 		"Usage: ... cake [ bandwidth RATE | unlimited* | autorate-ingress ]\n"
 		"                [ rtt TIME | datacentre | lan | metro | regional |\n"
 		"                  internet* | oceanic | satellite | interplanetary ]\n"
-		"                [ besteffort | diffserv8 | diffserv4 | diffserv3* ]\n"
+		"                [ besteffort | diffserv8 | diffserv4 | diffserv3* "
+#ifdef TCA_CAKE_HAVE_FRITZSERV8
+				"| fritzserv8 "
+#endif
+										"]\n"
 		"                [ flowblind | srchost | dsthost | hosts | flows |\n"
 		"                  dual-srchost | dual-dsthost | triple-isolate* ]\n"
 		"                [ nat | nonat* ]\n"
@@ -160,6 +167,10 @@ static int cake_parse_opt(struct qdisc_util *qu, int argc, char **argv,
 			diffserv = CAKE_DIFFSERV_PRECEDENCE;
 		} else if (strcmp(*argv, "diffserv8") == 0) {
 			diffserv = CAKE_DIFFSERV_DIFFSERV8;
+#ifdef TCA_CAKE_HAVE_FRITZSERV8
+		} else if (strcmp(*argv, "fritzserv8") == 0) {
+			diffserv = CAKE_DIFFSERV_FRITZSERV8;
+#endif
 		} else if (strcmp(*argv, "diffserv4") == 0) {
 			diffserv = CAKE_DIFFSERV_DIFFSERV4;
 		} else if (strcmp(*argv, "diffserv") == 0) {
