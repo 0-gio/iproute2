@@ -418,8 +418,9 @@ check_setns
 echo -n "SELinux support: "
 check_selinux
 
-echo -n "ELF support: "
-check_elf
+# AVM/SRE disable ELF support, because libelf is not intended to be part of official firmware
+###echo -n "ELF support: "
+###check_elf
 
 echo -n "libmnl support: "
 check_mnl
