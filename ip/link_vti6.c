@@ -28,16 +28,22 @@ static void vti6_print_help(struct link_util *lu, int argc, char **argv,
 			    FILE *f)
 {
 	fprintf(f,
-		"Usage: ... %-4s	[ remote ADDR ]\n"
-		"		[ local ADDR ]\n"
-		"		[ [i|o]key KEY ]\n"
-		"		[ dev PHYS_DEV ]\n"
-		"		[ fwmark MARK ]\n"
+		"Usage: ... %-4s [ remote ADDR ]\n",
+		lu->id
+	);
+	fprintf(f,
+		"                [ local ADDR ]\n"
+		"                [ [i|o]key KEY ]\n"
+		"                [ dev PHYS_DEV ]\n"
+		"                [ fwmark MARK ]\n"
 		"\n"
-		"Where:	ADDR := { IPV6_ADDRESS }\n"
-		"	KEY  := { DOTTED_QUAD | NUMBER }\n"
-		"	MARK := { 0x0..0xffffffff }\n",
-		lu->id);
+	);
+	fprintf(f,
+		"Where: ADDR := { IP%s_ADDRESS }\n"
+		"       KEY  := { DOTTED_QUAD | NUMBER }\n"
+		"       MARK := { 0x0..0xffffffff }\n",
+		"V6"
+	);
 }
 
 static int vti6_parse_opt(struct link_util *lu, int argc, char **argv,
@@ -204,7 +210,7 @@ static void vti6_print_opt(struct link_util *lu, FILE *f, struct rtattr *tb[])
 
 		if (fwmark) {
 			print_0xhex(PRINT_ANY,
-				    "fwmark", "fwmark %#llx ", fwmark);
+				    "fwmark", "fwmark 0x%x ", fwmark);
 		}
 	}
 }
