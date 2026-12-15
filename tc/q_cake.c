@@ -82,9 +82,9 @@ static void explain(void)
 "                  internet* | oceanic | satellite | interplanetary ]\n"
 "                [ besteffort | diffserv8 | diffserv4 | diffserv3* \n"
 #ifdef TCA_CAKE_HAVE_FRITZSERV8
-		 "| fritzserv8 "
+		"| fritzserv8 "
 #endif
-								 "]\n"
+								"]\n"
 "                [ flowblind | srchost | dsthost | hosts | flows |\n"
 "                  dual-srchost | dual-dsthost | triple-isolate* ]\n"
 "                [ nat | nonat* ]\n"

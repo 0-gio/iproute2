@@ -20,7 +20,6 @@
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <string.h>
-#include <stdint.h> /* UINT16_MAX */
 
 #include "tc_core.h"
 #include <linux/atm.h>
@@ -28,7 +27,7 @@
 static double tick_in_usec = 1;
 static double clock_factor = 1;
 
-int tc_core_time2big(unsigned int time)
+int tc_core_time2big(unsigned time)
 {
 	__u64 t = time;
 
@@ -37,32 +36,32 @@ int tc_core_time2big(unsigned int time)
 }
 
 
-unsigned int tc_core_time2tick(unsigned int time)
+unsigned tc_core_time2tick(unsigned time)
 {
 	return time*tick_in_usec;
 }
 
-unsigned int tc_core_tick2time(unsigned int tick)
+unsigned tc_core_tick2time(unsigned tick)
 {
 	return tick/tick_in_usec;
 }
 
-unsigned int tc_core_time2ktime(unsigned int time)
+unsigned tc_core_time2ktime(unsigned time)
 {
 	return time * clock_factor;
 }
 
-unsigned int tc_core_ktime2time(unsigned int ktime)
+unsigned tc_core_ktime2time(unsigned ktime)
 {
 	return ktime / clock_factor;
 }
 
-unsigned int tc_calc_xmittime(__u64 rate, unsigned int size)
+unsigned tc_calc_xmittime(__u64 rate, unsigned size)
 {
 	return tc_core_time2tick(TIME_UNITS_PER_SEC*((double)size/(double)rate));
 }
 
-unsigned int tc_calc_xmitsize(__u64 rate, unsigned int ticks)
+unsigned tc_calc_xmitsize(__u64 rate, unsigned ticks)
 {
 	return ((double)rate*tc_core_tick2time(ticks))/TIME_UNITS_PER_SEC;
 }
@@ -77,10 +76,9 @@ unsigned int tc_calc_xmitsize(__u64 rate, unsigned int ticks)
  * (as the table will always be aligned for 48 bytes).
  *  --Hawk, d.7/11-2004. <hawk@diku.dk>
  */
-static unsigned int tc_align_to_atm(unsigned int size)
+static unsigned tc_align_to_atm(unsigned size)
 {
 	int linksize, cells;
-
 	cells = size / ATM_CELL_PAYLOAD;
 	if ((size % ATM_CELL_PAYLOAD) > 0)
 		cells++;
@@ -89,7 +87,7 @@ static unsigned int tc_align_to_atm(unsigned int size)
 	return linksize;
 }
 
-static unsigned int tc_adjust_size(unsigned int sz, unsigned int mpu, enum link_layer linklayer)
+static unsigned tc_adjust_size(unsigned sz, unsigned mpu, enum link_layer linklayer)
 {
 	if (sz < mpu)
 		sz = mpu;
@@ -99,7 +97,7 @@ static unsigned int tc_adjust_size(unsigned int sz, unsigned int mpu, enum link_
 		return tc_align_to_atm(sz);
 	case LINKLAYER_ETHERNET:
 	default:
-		/* No size adjustments on Ethernet */
+		// No size adjustments on Ethernet
 		return sz;
 	}
 }
@@ -124,13 +122,13 @@ static unsigned int tc_adjust_size(unsigned int sz, unsigned int mpu, enum link_
  */
 
 int tc_calc_rtable(struct tc_ratespec *r, __u32 *rtab,
-		   int cell_log, unsigned int mtu,
+		   int cell_log, unsigned mtu,
 		   enum link_layer linklayer)
 {
 	int i;
-	unsigned int sz;
-	unsigned int bps = r->rate;
-	unsigned int mpu = r->mpu;
+	unsigned sz;
+	unsigned bps = r->rate;
+	unsigned mpu = r->mpu;
 
 	if (mtu == 0)
 		mtu = 2047;
@@ -141,13 +139,13 @@ int tc_calc_rtable(struct tc_ratespec *r, __u32 *rtab,
 			cell_log++;
 	}
 
-	for (i = 0; i < 256; i++) {
+	for (i=0; i<256; i++) {
 		sz = tc_adjust_size((i + 1) << cell_log, mpu, linklayer);
 		rtab[i] = tc_calc_xmittime(bps, sz);
 	}
 
-	r->cell_align =  -1;
-	r->cell_log = cell_log;
+	r->cell_align=-1; // Due to the sz calc
+	r->cell_log=cell_log;
 	r->linklayer = (linklayer & TC_LINKLAYER_MASK);
 	return cell_log;
 }
@@ -195,7 +193,7 @@ again:
 		(*stab)[i] = sz >> s->size_log;
 	}
 
-	s->cell_align = -1; /* Due to the sz calc */
+	s->cell_align = -1; // Due to the sz calc
 	return 0;
 }
 

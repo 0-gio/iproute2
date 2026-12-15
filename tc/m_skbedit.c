@@ -26,17 +26,14 @@
 #include "utils.h"
 #include "tc_util.h"
 #include <linux/tc_act/tc_skbedit.h>
-#include <linux/if_packet.h>
 
-static void explain(void)
+static void
+explain(void)
 {
-	fprintf(stderr, "Usage: ... skbedit <[QM] [PM] [MM] [PT]>\n"
+	fprintf(stderr, "Usage: ... skbedit <[QM] [PM] [MM]>\n"
 		"QM = queue_mapping QUEUE_MAPPING\n"
-		"PM = priority PRIORITY\n"
-		"MM = mark MARK\n"
-		"PT = ptype PACKETYPE\n"
-		"PACKETYPE = is one of:\n"
-		"  host, otherhost, broadcast, multicast\n"
+		"PM = priority PRIORITY \n"
+		"MM = mark MARK \n"
 		"QUEUE_MAPPING = device transmit queue to use\n"
 		"PRIORITY = classID to assign to priority field\n"
 		"MARK = firewall mark to set\n");
@@ -58,7 +55,7 @@ parse_skbedit(struct action_util *a, int *argc_p, char ***argv_p, int tca_id,
 	int ok = 0;
 	struct rtattr *tail;
 	unsigned int tmp;
-	__u16 queue_mapping, ptype;
+	__u16 queue_mapping;
 	__u32 flags = 0, priority, mark;
 	struct tc_skbedit sel = { 0 };
 
@@ -93,24 +90,6 @@ parse_skbedit(struct action_util *a, int *argc_p, char ***argv_p, int tca_id,
 				return -1;
 			}
 			ok++;
-		} else if (matches(*argv, "ptype") == 0) {
-
-			NEXT_ARG();
-			if (matches(*argv, "host") == 0) {
-				ptype = PACKET_HOST;
-			} else if (matches(*argv, "broadcast") == 0) {
-				ptype = PACKET_BROADCAST;
-			} else if (matches(*argv, "multicast") == 0) {
-				ptype = PACKET_MULTICAST;
-			} else if (matches(*argv, "otherhost") == 0) {
-				ptype = PACKET_OTHERHOST;
-			} else {
-				fprintf(stderr, "Illegal ptype (%s)\n",
-					*argv);
-				return -1;
-			}
-			flags |= SKBEDIT_F_PTYPE;
-			ok++;
 		} else if (matches(*argv, "help") == 0) {
 			usage();
 		} else {
@@ -121,8 +100,25 @@ parse_skbedit(struct action_util *a, int *argc_p, char ***argv_p, int tca_id,
 	}
 
 	sel.action = TC_ACT_PIPE;
-	if (argc && !action_a2n(*argv, &sel.action, false))
-		NEXT_ARG();
+	if (argc) {
+		if (matches(*argv, "reclassify") == 0) {
+			sel.action = TC_ACT_RECLASSIFY;
+			NEXT_ARG();
+		} else if (matches(*argv, "pipe") == 0) {
+			sel.action = TC_ACT_PIPE;
+			NEXT_ARG();
+		} else if (matches(*argv, "drop") == 0 ||
+			matches(*argv, "shot") == 0) {
+			sel.action = TC_ACT_SHOT;
+			NEXT_ARG();
+		} else if (matches(*argv, "continue") == 0) {
+			sel.action = TC_ACT_UNSPEC;
+			NEXT_ARG();
+		} else if (matches(*argv, "pass") == 0) {
+			sel.action = TC_ACT_OK;
+			NEXT_ARG();
+		}
+	}
 
 	if (argc) {
 		if (matches(*argv, "index") == 0) {
@@ -155,9 +151,6 @@ parse_skbedit(struct action_util *a, int *argc_p, char ***argv_p, int tca_id,
 	if (flags & SKBEDIT_F_MARK)
 		addattr_l(n, MAX_MSG, TCA_SKBEDIT_MARK,
 			  &mark, sizeof(mark));
-	if (flags & SKBEDIT_F_PTYPE)
-		addattr_l(n, MAX_MSG, TCA_SKBEDIT_PTYPE,
-			  &ptype, sizeof(ptype));
 	tail->rta_len = (char *)NLMSG_TAIL(n) - (char *)tail;
 
 	*argc_p = argc;
@@ -168,11 +161,10 @@ parse_skbedit(struct action_util *a, int *argc_p, char ***argv_p, int tca_id,
 static int print_skbedit(struct action_util *au, FILE *f, struct rtattr *arg)
 {
 	struct rtattr *tb[TCA_SKBEDIT_MAX + 1];
-
 	SPRINT_BUF(b1);
 	__u32 *priority;
 	__u32 *mark;
-	__u16 *queue_mapping, *ptype;
+	__u16 *queue_mapping;
 	struct tc_skbedit *p = NULL;
 
 	if (arg == NULL)
@@ -200,27 +192,12 @@ static int print_skbedit(struct action_util *au, FILE *f, struct rtattr *arg)
 		mark = RTA_DATA(tb[TCA_SKBEDIT_MARK]);
 		fprintf(f, " mark %d", *mark);
 	}
-	if (tb[TCA_SKBEDIT_PTYPE] != NULL) {
-		ptype = RTA_DATA(tb[TCA_SKBEDIT_PTYPE]);
-		if (*ptype == PACKET_HOST)
-			fprintf(f, " ptype host");
-		else if (*ptype == PACKET_BROADCAST)
-			fprintf(f, " ptype broadcast");
-		else if (*ptype == PACKET_MULTICAST)
-			fprintf(f, " ptype multicast");
-		else if (*ptype == PACKET_OTHERHOST)
-			fprintf(f, " ptype otherhost");
-		else
-			fprintf(f, " ptype %d", *ptype);
-	}
 
-	fprintf(f, "\n\t index %d ref %d bind %d",
-		p->index, p->refcnt, p->bindcnt);
+	fprintf(f, "\n\t index %d ref %d bind %d", p->index, p->refcnt, p->bindcnt);
 
 	if (show_stats) {
 		if (tb[TCA_SKBEDIT_TM]) {
 			struct tcf_t *tm = RTA_DATA(tb[TCA_SKBEDIT_TM]);
-
 			print_tm(f, tm);
 		}
 	}

@@ -136,9 +136,8 @@ static int pie_print_opt(struct qdisc_util *qu, FILE *f, struct rtattr *opt)
 	unsigned int target;
 	unsigned int alpha;
 	unsigned int beta;
-	unsigned int ecn;
-	unsigned int bytemode;
-
+	unsigned ecn;
+	unsigned bytemode;
 	SPRINT_BUF(b1);
 
 	if (opt == NULL)
