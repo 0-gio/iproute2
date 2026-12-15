@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <syslog.h>
 #include <fcntl.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -122,30 +123,16 @@ static int matchall_print_opt(struct filter_util *qu, FILE *f,
 	parse_rtattr_nested(tb, TCA_MATCHALL_MAX, opt);
 
 	if (handle)
-		print_uint(PRINT_ANY, "handle", "handle 0x%x ", handle);
+		fprintf(f, "handle 0x%x ", handle);
 
 	if (tb[TCA_MATCHALL_CLASSID]) {
 		SPRINT_BUF(b1);
-		print_string(PRINT_ANY, "flowid", "flowid %s ",
+		fprintf(f, "flowid %s ",
 			sprint_tc_classid(rta_getattr_u32(tb[TCA_MATCHALL_CLASSID]), b1));
 	}
 
-	if (tb[TCA_MATCHALL_FLAGS]) {
-		__u32 flags = rta_getattr_u32(tb[TCA_MATCHALL_FLAGS]);
-
-		if (flags & TCA_CLS_FLAGS_SKIP_HW)
-			print_bool(PRINT_ANY, "skip_hw", "\n  skip_hw", true);
-		if (flags & TCA_CLS_FLAGS_SKIP_SW)
-			print_bool(PRINT_ANY, "skip_sw", "\n  skip_sw", true);
-
-		if (flags & TCA_CLS_FLAGS_IN_HW)
-			print_bool(PRINT_ANY, "in_hw", "\n  in_hw", true);
-		else if (flags & TCA_CLS_FLAGS_NOT_IN_HW)
-			print_bool(PRINT_ANY, "not_in_hw", "\n  not_in_hw", true);
-	}
-
 	if (tb[TCA_MATCHALL_ACT])
-		tc_print_action(f, tb[TCA_MATCHALL_ACT], 0);
+		tc_print_action(f, tb[TCA_MATCHALL_ACT]);
 
 	return 0;
 }
