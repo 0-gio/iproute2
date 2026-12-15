@@ -1,4 +1,4 @@
-DESTDIR=/usr/
+DESTDIR=
 ROOTDIR=$(DESTDIR)
 LIBDIR=/usr/lib/
 SBINDIR=/sbin
@@ -26,16 +26,26 @@ ADDLIB+=dnet_ntop.o dnet_pton.o
 
 #options for ipx
 ADDLIB+=ipx_ntop.o ipx_pton.o
+# add by ZQQ
+KERNEL_INCLUDE = $(KERNELDIR)
+CC = $(TOOLPREFIX)gcc
+AR = $(TOOLPREFIX)ar
+LD = $(TOOLPREFIX)ld
+AS = $(TOOLPREFIX)as
+#RANLIB=$(TOOLPREFIX)ranlib
+#end added by ZQQ
 
-CC = gcc
-HOSTCC = gcc
-CCOPTS = -D_GNU_SOURCE -O2 -Wstrict-prototypes -Wall $(EXTRA_CCOPTS)
+HOSTCC = $(TOOLPREFIX)gcc
+CCOPTS = -D_GNU_SOURCE -O2 -Wstrict-prototypes -Wall
 CFLAGS = $(CCOPTS) -I../include $(DEFINES)
 YACCFLAGS = -d -t -v
 
 LDLIBS += -L../lib -lnetlink -lutil
 
-SUBDIRS=lib ip tc misc netem genl
+#changed by ZQQ
+#SUBDIRS=lib ip tc misc netem genl
+SUBDIRS=lib ip
+
 
 LIBNETLINK=../lib/libnetlink.a ../lib/libutil.a
 
@@ -57,7 +67,7 @@ install: all
 		$(DESTDIR)$(DOCDIR)/examples
 	install -m 0644 $(shell find examples/diffserv -maxdepth 1 -type f) \
 		$(DESTDIR)$(DOCDIR)/examples/diffserv
-	@set -e; for i in $(SUBDIRS) doc; do $(MAKE) -C $$i install; done
+	@for i in $(SUBDIRS) doc; do $(MAKE) -C $$i install; done
 	install -m 0644 $(shell find etc/iproute2 -maxdepth 1 -type f) $(DESTDIR)$(CONFDIR)
 	install -m 0755 -d $(DESTDIR)$(MANDIR)/man8
 	install -m 0644 $(shell find man/man8 -maxdepth 1 -type f) $(DESTDIR)$(MANDIR)/man8
@@ -75,7 +85,7 @@ snapshot:
 
 clean:
 	rm -f cscope.*
-	@set -e; for i in $(SUBDIRS) doc; \
+	@for i in $(SUBDIRS) doc; \
 	do $(MAKE) $(MFLAGS) -C $$i clean; done
 
 clobber: clean
