@@ -4,7 +4,7 @@
 nstat, rtacct - network statistics tools.
 
 .SH SYNOPSIS
-Usage: nstat [ -h?vVzrnasd:t:jp ] [ PATTERN [ PATTERN ] ]
+Usage: nstat [ -h?vVzrnasd:t: ] [ PATTERN [ PATTERN ] ]
 .br
 Usage: rtacct [ -h?vVzrnasd:t: ] [ ListOfRealms ]
 
@@ -14,13 +14,6 @@ and
 .B rtacct
 are simple tools to monitor kernel snmp counters and network interface statistics.
 
-.B nstat
-can filter kernel snmp counters by name with one or several specified wildcards. Wildcards are case-insensitive and can include special symbols
-.B ?
-and
-.B *
-.
-
 .SH OPTIONS
 .B \-h, \-\-help
 Print help
@@ -28,7 +21,7 @@ Print help
 .B \-V, \-\-version
 Print version
 .TP
-.B \-z, \-\-zeros
+.B \-z, \-\-zero
 Dump zero counters too. By default they are not shown.
 .TP
 .B \-r, \-\-reset
@@ -42,20 +35,15 @@ Dump absolute values of counters. The default is to calculate increments since t
 .TP
 .B \-s, \-\-noupdate
 Do not update history, so that the next time you will see counters including values accumulated to the moment of this measurement too.
-.TP
 .B \-j, \-\-json
 Display results in JSON format.
 .TP
-.B \-p, \-\-pretty
-When combined with
-.BR \-\-json ,
-pretty print the output.
-.TP
-.B \-d, \-\-scan <INTERVAL>
+.B \-d, \-\-interval <INTERVAL>
 Run in daemon mode collecting statistics. <INTERVAL> is interval between measurements in seconds.
 .TP
-.B \-t, \-\-interval <INTERVAL>
+
 Time interval to average rates. Default value is 60 seconds.
+.TP
 
 .SH SEE ALSO
 lnstat(8)
