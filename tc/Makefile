@@ -80,6 +80,14 @@ TCMODULES += q_etf.o
 TCMODULES += q_taprio.o
 TCMODULES += q_plug.o
 
+ifeq ($(QCA_NSS) ,y)
+TCMODULES += q_nss.o
+endif
+
+ifeq ($(QCA_PPE) ,y)
+TCMODULES += q_ppe.o
+endif
+
 TCSO :=
 ifeq ($(TC_CONFIG_ATM),y)
   TCSO += q_atm.so
