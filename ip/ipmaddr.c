@@ -28,7 +28,6 @@
 
 #include "rt_names.h"
 #include "utils.h"
-#include "ip_common.h"
 
 static struct {
 	char *dev;
@@ -44,11 +43,11 @@ static void usage(void)
 	exit(-1);
 }
 
-static int parse_hex(char *str, unsigned char *addr, size_t size)
+static int parse_hex(char *str, unsigned char *addr)
 {
-	int len = 0;
+	int len=0;
 
-	while (*str && (len < 2 * size)) {
+	while (*str) {
 		int tmp;
 		if (str[1] == 0)
 			return -1;
@@ -71,11 +70,11 @@ struct ma_info
 	inet_prefix	addr;
 };
 
-static void maddr_ins(struct ma_info **lst, struct ma_info *m)
+void maddr_ins(struct ma_info **lst, struct ma_info *m)
 {
 	struct ma_info *mp;
 
-	for (; (mp = *lst) != NULL; lst = &mp->next) {
+	for (; (mp=*lst) != NULL; lst = &mp->next) {
 		if (mp->index > m->index)
 			break;
 	}
@@ -83,7 +82,7 @@ static void maddr_ins(struct ma_info **lst, struct ma_info *m)
 	*lst = m;
 }
 
-static void read_dev_mcast(struct ma_info **result_p)
+void read_dev_mcast(struct ma_info **result_p)
 {
 	char buf[256];
 	FILE *fp = fopen("/proc/net/dev_mcast", "r");
@@ -105,7 +104,7 @@ static void read_dev_mcast(struct ma_info **result_p)
 
 		m.addr.family = AF_PACKET;
 
-		len = parse_hex(hexa, (unsigned char*)&m.addr.data, sizeof (m.addr.data));
+		len = parse_hex(hexa, (unsigned char*)&m.addr.data);
 		if (len >= 0) {
 			struct ma_info *ma = malloc(sizeof(m));
 
@@ -120,7 +119,7 @@ static void read_dev_mcast(struct ma_info **result_p)
 	fclose(fp);
 }
 
-static void read_igmp(struct ma_info **result_p)
+void read_igmp(struct ma_info **result_p)
 {
 	struct ma_info m;
 	char buf[256];
@@ -129,17 +128,14 @@ static void read_igmp(struct ma_info **result_p)
 	if (!fp)
 		return;
 	memset(&m, 0, sizeof(m));
-	if (!fgets(buf, sizeof(buf), fp)) {
-		fclose(fp);
-		return;
-	}
+	fgets(buf, sizeof(buf), fp);
 
 	m.addr.family = AF_INET;
 	m.addr.bitlen = 32;
 	m.addr.bytelen = 4;
 
 	while (fgets(buf, sizeof(buf), fp)) {
-		struct ma_info *ma;
+		struct ma_info *ma = malloc(sizeof(m));
 
 		if (buf[0] != '\t') {
 			sscanf(buf, "%d%s", &m.index, m.name);
@@ -159,7 +155,7 @@ static void read_igmp(struct ma_info **result_p)
 }
 
 
-static void read_igmp6(struct ma_info **result_p)
+void read_igmp6(struct ma_info **result_p)
 {
 	char buf[256];
 	FILE *fp = fopen("/proc/net/igmp6", "r");
@@ -180,7 +176,7 @@ static void read_igmp6(struct ma_info **result_p)
 
 		m.addr.family = AF_INET6;
 
-		len = parse_hex(hexa, (unsigned char*)&m.addr.data, sizeof (m.addr.data));
+		len = parse_hex(hexa, (unsigned char*)&m.addr.data);
 		if (len >= 0) {
 			struct ma_info *ma = malloc(sizeof(m));
 
@@ -216,7 +212,7 @@ static void print_maddr(FILE *fp, struct ma_info *list)
 			fprintf(fp, "family %d ", list->addr.family);
 			break;
 		}
-		fprintf(fp, "%s",
+		fprintf(fp, "%s", 
 			format_host(list->addr.family,
 				    -1,
 				    list->addr.data,
@@ -257,7 +253,7 @@ static int multiaddr_list(int argc, char **argv)
 			if (strcmp(*argv, "dev") == 0) {
 				NEXT_ARG();
 			}
-			else if (matches(*argv, "help") == 0)
+			if (matches(*argv, "help") == 0)
 				usage();
 			if (filter.dev)
 				duparg2("dev", *argv);
@@ -276,7 +272,7 @@ static int multiaddr_list(int argc, char **argv)
 	return 0;
 }
 
-static int multiaddr_modify(int cmd, int argc, char **argv)
+int multiaddr_modify(int cmd, int argc, char **argv)
 {
 	struct ifreq ifr;
 	int fd;
@@ -302,7 +298,7 @@ static int multiaddr_modify(int cmd, int argc, char **argv)
 				usage();
 			if (ifr.ifr_hwaddr.sa_data[0])
 				duparg("address", *argv);
-			if (ll_addr_a2n(ifr.ifr_hwaddr.sa_data,
+			if (ll_addr_a2n(ifr.ifr_hwaddr.sa_data, 
 					14, *argv) < 0) {
 				fprintf(stderr, "Error: \"%s\" is not a legal ll address.\n", *argv);
 				exit(1);
