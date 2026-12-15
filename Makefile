@@ -62,7 +62,7 @@ CCOPTS += -idirafter../include -idirafter../include/uapi
 CFLAGS += $(WFLAGS) $(CCOPTS) $(DEFINES)
 YACCFLAGS = -d -t -v
 
-SUBDIRS=lib ip tc bridge #misc netem genl tipc devlink rdma dcb man vdpa
+SUBDIRS=lib ip tc bridge #misc netem genl tipc devlink rdma man
 
 LIBNETLINK=../lib/libutil.a ../lib/libnetlink.a
 LDLIBS += $(LIBNETLINK)
@@ -70,12 +70,10 @@ LDLIBS += $(LIBNETLINK)
 INSTALL=install
 INSTALL_STRIP=install -s --strip-program=$(CROSS_COMPILE)strip
 
-all: config
+all: config.mk
 	@set -e; \
 	for i in $(SUBDIRS); \
-	do echo; echo $$i; $(MAKE) -C $$i; done
-
-.PHONY: clean clobber distclean check cscope version
+	do echo; echo $$i; $(MAKE) $(MFLAGS) -C $$i; done
 
 help:
 	@echo "Make Targets:"
@@ -85,19 +83,17 @@ help:
 	@echo " install             - install binaries on local machine"
 	@echo " check               - run tests"
 	@echo " cscope              - build cscope database"
-	@echo " version             - update version"
+	@echo " snapshot            - generate version number header"
 	@echo ""
 	@echo "Make Arguments:"
 	@echo " V=[0|1]             - set build verbosity level"
 
-config:
-	@if [ ! -f config.mk -o configure -nt config.mk ]; then \
-		sh configure $(KERNEL_INCLUDE); \
-	fi
+config.mk:
+	sh configure $(KERNEL_INCLUDE)
 
 # AVM: old Config target is referenced by parent project
 .PHONY: Config
-Config: config
+Config: config.mk
 
 install install-strip: all
 	$(INSTALL) -m 0755 -d $(DESTDIR)$(SBINDIR)
@@ -108,20 +104,19 @@ install install-strip: all
 	$(INSTALL) -m 0644 $(shell find etc/iproute2 -maxdepth 1 -type f) $(DESTDIR)$(CONFDIR)
 	$(INSTALL) -m 0755 -d $(DESTDIR)$(BASH_COMPDIR)
 	$(INSTALL) -m 0644 bash-completion/tc $(DESTDIR)$(BASH_COMPDIR)
-	$(INSTALL) -m 0644 bash-completion/devlink $(DESTDIR)$(BASH_COMPDIR)
 	$(INSTALL) -m 0644 include/bpf_elf.h $(DESTDIR)$(HDRDIR)
 
-version:
-	echo "static const char version[] = \""`git describe --tags --long`"\";" \
-		> include/version.h
+snapshot:
+	echo "static const char SNAPSHOT[] = \""`date +%y%m%d`"\";" \
+		> include/SNAPSHOT.h
 
 clean:
 	@for i in $(SUBDIRS) testsuite; \
-	do $(MAKE) -C $$i clean; done
+	do $(MAKE) $(MFLAGS) -C $$i clean; done
 
 clobber:
 	touch config.mk
-	$(MAKE) clean
+	$(MAKE) $(MFLAGS) clean
 	rm -f config.mk cscope.*
 
 distclean: clobber
