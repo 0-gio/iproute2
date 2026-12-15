@@ -1,5 +1,5 @@
 /*
- * tc_red.c		RED maintenance routines.
+ * tc_red.c		RED maintanance routines.
  *
  *		This program is free software; you can redistribute it and/or
  *		modify it under the terms of the GNU General Public License
@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <syslog.h>
 #include <fcntl.h>
 #include <math.h>
 #include <sys/socket.h>
@@ -20,9 +21,7 @@
 #include <arpa/inet.h>
 #include <string.h>
 
-#include "utils.h"
 #include "tc_core.h"
-#include "tc_util.h"
 #include "tc_red.h"
 
 /*
@@ -32,9 +31,7 @@ int tc_red_eval_P(unsigned int qmin, unsigned int qmax, double prob)
 {
 	int i = qmax - qmin;
 
-	if (!i)
-		return 0;
-	if (i < 0)
+	if (i <= 0)
 		return -1;
 
 	prob /= i;
@@ -98,22 +95,4 @@ int tc_red_eval_idle_damping(int Wlog, unsigned int avpkt, unsigned int bps, __u
 	}
 	sbuf[255] = 31;
 	return clog;
-}
-
-void tc_red_print_flags(__u32 flags)
-{
-	if (flags & TC_RED_ECN)
-		print_bool(PRINT_ANY, "ecn", "ecn ", true);
-	else
-		print_bool(PRINT_ANY, "ecn", NULL, false);
-
-	if (flags & TC_RED_HARDDROP)
-		print_bool(PRINT_ANY, "harddrop", "harddrop ", true);
-	else
-		print_bool(PRINT_ANY, "harddrop", NULL, false);
-
-	if (flags & TC_RED_ADAPTATIVE)
-		print_bool(PRINT_ANY, "adaptive", "adaptive ", true);
-	else
-		print_bool(PRINT_ANY, "adaptive", NULL, false);
 }
