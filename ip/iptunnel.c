@@ -26,10 +26,10 @@
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <sys/ioctl.h>
-#include <asm/byteorder.h>
+#include <linux/types.h>
 #include <linux/if.h>
 #include <linux/if_arp.h>
-#include <linux/ip.h>
+#include <netinet/ip.h>
 
 #ifndef __constant_htons
 #define __constant_htons(x)  htons(x)
