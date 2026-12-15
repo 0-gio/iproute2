@@ -1,20 +1,15 @@
-ifndef VERBOSE
-MAKEFLAGS += --no-print-directory
-endif
-
-PREFIX?=/usr
-LIBDIR?=$(PREFIX)/lib
-SBINDIR?=/sbin
-CONFDIR?=/etc/iproute2
-DATADIR?=$(PREFIX)/share
-DOCDIR?=$(DATADIR)/doc/iproute2
-MANDIR?=$(DATADIR)/man
-ARPDDIR?=/var/lib/arpd
-KERNEL_INCLUDE?=/usr/include
-BASH_COMPDIR?=$(DATADIR)/bash-completion/completions
+ROOTDIR=$(DESTDIR)
+PREFIX=/usr
+LIBDIR=$(PREFIX)/lib
+SBINDIR=/sbin
+CONFDIR=/etc/iproute2
+DATADIR=$(PREFIX)/share
+DOCDIR=$(DATADIR)/doc/iproute2
+MANDIR=$(DATADIR)/man
+ARPDDIR=/var/lib/arpd
 
 # Path to db_185.h include
-DBM_INCLUDE:=$(DESTDIR)/usr/include
+DBM_INCLUDE:=$(ROOTDIR)/usr/include
 
 SHARED_LIBS = y
 
@@ -31,25 +26,18 @@ ADDLIB+=dnet_ntop.o dnet_pton.o
 #options for ipx
 ADDLIB+=ipx_ntop.o ipx_pton.o
 
-#options for mpls
-ADDLIB+=mpls_ntop.o mpls_pton.o
-
 CC = $(CROSS_COMPILE)gcc
 AR = $(CROSS_COMPILE)ar
 HOSTCC = gcc
 DEFINES += -D_GNU_SOURCE
-# Turn on transparent support for LFS
-DEFINES += -D_FILE_OFFSET_BITS=64 -D_LARGEFILE_SOURCE -D_LARGEFILE64_SOURCE
 CCOPTS = -O2 $(EXTRA_INCLUDE_FLAGS)
-WFLAGS := -Wall -Wstrict-prototypes  -Wmissing-prototypes
-WFLAGS += -Wmissing-declarations -Wold-style-definition -Wformat=2
+WFLAGS := -Wall -Wstrict-prototypes -Werror -Wmissing-prototypes
+WFLAGS += -Wmissing-declarations -Wold-style-definition
 
-#AVM add more flags for compiler and linker
-CFLAGS := $(DEFAULT_CFLAGS_SRC) $(WFLAGS) $(CCOPTS) -I../include $(DEFINES) $(CFLAGS) -Wno-unused-parameter
-LDFLAGS = $(DEFAULT_LDFLAGS_APPL)
+CFLAGS = $(WFLAGS) $(CCOPTS) -I../include $(DEFINES)
 YACCFLAGS = -d -t -v
 
-SUBDIRS=lib ip tc bridge #misc netem genl tipc devlink man
+SUBDIRS=lib ip tc bridge #misc netem genl man
 
 LIBNETLINK=../lib/libnetlink.a ../lib/libutil.a
 LDLIBS += $(LIBNETLINK)
@@ -60,7 +48,7 @@ INSTALL_STRIP=install -s --strip-program=$(CROSS_COMPILE)strip
 all: Config
 	@set -e; \
 	for i in $(SUBDIRS); \
-	do echo; echo $$i; $(MAKE) $(MFLAGS) -C $$i; done
+	do $(MAKE) $(MFLAGS) -C $$i; done
 
 Config:
 	sh configure $(KERNEL_INCLUDE)
@@ -75,10 +63,8 @@ install install-strip: all
 		$(DESTDIR)$(DOCDIR)/examples
 	$(INSTALL) -m 0644 $(shell find examples/diffserv -maxdepth 1 -type f) \
 		$(DESTDIR)$(DOCDIR)/examples/diffserv
-	@for i in $(SUBDIRS) doc; do $(MAKE) -C $$i install; done
+	@for i in $(SUBDIRS) doc; do $(MAKE) -C $$i $@; done
 	$(INSTALL) -m 0644 $(shell find etc/iproute2 -maxdepth 1 -type f) $(DESTDIR)$(CONFDIR)
-	$(INSTALL) -m 0755 -d $(DESTDIR)$(BASH_COMPDIR)
-	$(INSTALL) -m 0644 bash-completion/tc $(DESTDIR)$(BASH_COMPDIR)
 
 snapshot:
 	echo "static const char SNAPSHOT[] = \""`date +%y%m%d`"\";" \
