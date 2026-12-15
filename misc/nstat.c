@@ -37,6 +37,7 @@ int reset_history;
 int ignore_history;
 int no_output;
 int json_output;
+int pretty;
 int no_update;
 int scan_interval;
 int time_constant;
@@ -177,12 +178,12 @@ static int count_spaces(const char *line)
 
 static void load_ugly_table(FILE *fp)
 {
-	char buf[2048];
+	char buf[4096];
 	struct nstat_ent *db = NULL;
 	struct nstat_ent *n;
 
 	while (fgets(buf, sizeof(buf), fp) != NULL) {
-		char idbuf[4096];
+		char idbuf[sizeof(buf)];
 		int  off;
 		char *p;
 		int count1, count2, skip = 0;
@@ -705,18 +706,12 @@ int main(int argc, char *argv[])
 	    && verify_forging(fd) == 0) {
 		FILE *sfp = fdopen(fd, "r");
 
-		if (!sfp) {
-			fprintf(stderr, "nstat: fdopen failed: %s\n",
-				strerror(errno));
-			close(fd);
-		} else {
-			load_good_table(sfp);
-			if (hist_db && source_mismatch) {
-				fprintf(stderr, "nstat: history is stale, ignoring it.\n");
-				hist_db = NULL;
-			}
-			fclose(sfp);
+		load_good_table(sfp);
+		if (hist_db && source_mismatch) {
+			fprintf(stderr, "nstat: history is stale, ignoring it.\n");
+			hist_db = NULL;
 		}
+		fclose(sfp);
 	} else {
 		if (fd >= 0)
 			close(fd);
