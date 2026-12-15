@@ -1,4 +1,3 @@
-/* SPDX-License-Identifier: GPL-2.0 */
 /* q_hhf.c		Heavy-Hitter Filter (HHF)
  *
  * Copyright (C) 2013 Terry Lam <vtlam@google.com>
@@ -6,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <syslog.h>
 #include <fcntl.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -17,25 +17,24 @@
 
 static void explain(void)
 {
-	fprintf(stderr,
-		"Usage: ... hhf	[ limit PACKETS ] [ quantum BYTES]\n"
-		"		[ hh_limit NUMBER ]\n"
-		"		[ reset_timeout TIME ]\n"
-		"		[ admit_bytes BYTES ]\n"
-		"		[ evict_timeout TIME ]\n"
-		"		[ non_hh_weight NUMBER ]\n");
+	fprintf(stderr, "Usage: ... hhf [ limit PACKETS ] [ quantum BYTES]\n");
+	fprintf(stderr, "               [ hh_limit NUMBER ]\n");
+	fprintf(stderr, "               [ reset_timeout TIME ]\n");
+	fprintf(stderr, "               [ admit_bytes BYTES ]\n");
+	fprintf(stderr, "               [ evict_timeout TIME ]\n");
+	fprintf(stderr, "               [ non_hh_weight NUMBER ]\n");
 }
 
 static int hhf_parse_opt(struct qdisc_util *qu, int argc, char **argv,
-			 struct nlmsghdr *n, const char *dev)
+			 struct nlmsghdr *n)
 {
-	unsigned int limit = 0;
-	unsigned int quantum = 0;
-	unsigned int hh_limit = 0;
-	unsigned int reset_timeout = 0;
-	unsigned int admit_bytes = 0;
-	unsigned int evict_timeout = 0;
-	unsigned int non_hh_weight = 0;
+	unsigned limit = 0;
+	unsigned quantum = 0;
+	unsigned hh_limit = 0;
+	unsigned reset_timeout = 0;
+	unsigned admit_bytes = 0;
+	unsigned evict_timeout = 0;
+	unsigned non_hh_weight = 0;
 	struct rtattr *tail;
 
 	while (argc > 0) {
@@ -92,7 +91,8 @@ static int hhf_parse_opt(struct qdisc_util *qu, int argc, char **argv,
 		argc--; argv++;
 	}
 
-	tail = addattr_nest(n, 1024, TCA_OPTIONS);
+	tail = NLMSG_TAIL(n);
+	addattr_l(n, 1024, TCA_OPTIONS, NULL, 0);
 	if (limit)
 		addattr_l(n, 1024, TCA_HHF_BACKLOG_LIMIT, &limit,
 			  sizeof(limit));
@@ -113,21 +113,20 @@ static int hhf_parse_opt(struct qdisc_util *qu, int argc, char **argv,
 	if (non_hh_weight)
 		addattr_l(n, 1024, TCA_HHF_NON_HH_WEIGHT, &non_hh_weight,
 			  sizeof(non_hh_weight));
-	addattr_nest_end(n, tail);
+	tail->rta_len = (void *) NLMSG_TAIL(n) - (void *) tail;
 	return 0;
 }
 
 static int hhf_print_opt(struct qdisc_util *qu, FILE *f, struct rtattr *opt)
 {
 	struct rtattr *tb[TCA_HHF_MAX + 1];
-	unsigned int limit;
-	unsigned int quantum;
-	unsigned int hh_limit;
-	unsigned int reset_timeout;
-	unsigned int admit_bytes;
-	unsigned int evict_timeout;
-	unsigned int non_hh_weight;
-
+	unsigned limit;
+	unsigned quantum;
+	unsigned hh_limit;
+	unsigned reset_timeout;
+	unsigned admit_bytes;
+	unsigned evict_timeout;
+	unsigned non_hh_weight;
 	SPRINT_BUF(b1);
 
 	if (opt == NULL)
@@ -138,43 +137,37 @@ static int hhf_print_opt(struct qdisc_util *qu, FILE *f, struct rtattr *opt)
 	if (tb[TCA_HHF_BACKLOG_LIMIT] &&
 	    RTA_PAYLOAD(tb[TCA_HHF_BACKLOG_LIMIT]) >= sizeof(__u32)) {
 		limit = rta_getattr_u32(tb[TCA_HHF_BACKLOG_LIMIT]);
-		print_uint(PRINT_ANY, "limit", "limit %up ", limit);
+		fprintf(f, "limit %up ", limit);
 	}
 	if (tb[TCA_HHF_QUANTUM] &&
 	    RTA_PAYLOAD(tb[TCA_HHF_QUANTUM]) >= sizeof(__u32)) {
 		quantum = rta_getattr_u32(tb[TCA_HHF_QUANTUM]);
-		print_size(PRINT_ANY, "quantum", "quantum %s ", quantum);
+		fprintf(f, "quantum %u ", quantum);
 	}
 	if (tb[TCA_HHF_HH_FLOWS_LIMIT] &&
 	    RTA_PAYLOAD(tb[TCA_HHF_HH_FLOWS_LIMIT]) >= sizeof(__u32)) {
 		hh_limit = rta_getattr_u32(tb[TCA_HHF_HH_FLOWS_LIMIT]);
-		print_uint(PRINT_ANY, "hh_limit", "hh_limit %u ", hh_limit);
+		fprintf(f, "hh_limit %u ", hh_limit);
 	}
 	if (tb[TCA_HHF_RESET_TIMEOUT] &&
 	    RTA_PAYLOAD(tb[TCA_HHF_RESET_TIMEOUT]) >= sizeof(__u32)) {
 		reset_timeout = rta_getattr_u32(tb[TCA_HHF_RESET_TIMEOUT]);
-		print_uint(PRINT_JSON, "reset_timeout", NULL, reset_timeout);
-		print_string(PRINT_FP, NULL, "reset_timeout %s ",
-			     sprint_time(reset_timeout, b1));
+		fprintf(f, "reset_timeout %s ", sprint_time(reset_timeout, b1));
 	}
 	if (tb[TCA_HHF_ADMIT_BYTES] &&
 	    RTA_PAYLOAD(tb[TCA_HHF_ADMIT_BYTES]) >= sizeof(__u32)) {
 		admit_bytes = rta_getattr_u32(tb[TCA_HHF_ADMIT_BYTES]);
-		print_size(PRINT_ANY, "admit_bytes", "admit_bytes %s ",
-			   admit_bytes);
+		fprintf(f, "admit_bytes %u ", admit_bytes);
 	}
 	if (tb[TCA_HHF_EVICT_TIMEOUT] &&
 	    RTA_PAYLOAD(tb[TCA_HHF_EVICT_TIMEOUT]) >= sizeof(__u32)) {
 		evict_timeout = rta_getattr_u32(tb[TCA_HHF_EVICT_TIMEOUT]);
-		print_uint(PRINT_JSON, "evict_timeout", NULL, evict_timeout);
-		print_string(PRINT_FP, NULL, "evict_timeout %s ",
-			     sprint_time(evict_timeout, b1));
+		fprintf(f, "evict_timeout %s ", sprint_time(evict_timeout, b1));
 	}
 	if (tb[TCA_HHF_NON_HH_WEIGHT] &&
 	    RTA_PAYLOAD(tb[TCA_HHF_NON_HH_WEIGHT]) >= sizeof(__u32)) {
 		non_hh_weight = rta_getattr_u32(tb[TCA_HHF_NON_HH_WEIGHT]);
-		print_uint(PRINT_ANY, "non_hh_weight", "non_hh_weight %u ",
-			   non_hh_weight);
+		fprintf(f, "non_hh_weight %u ", non_hh_weight);
 	}
 	return 0;
 }
@@ -192,13 +185,9 @@ static int hhf_print_xstats(struct qdisc_util *qu, FILE *f,
 
 	st = RTA_DATA(xstats);
 
-	print_uint(PRINT_ANY, "drop_overlimit", "  drop_overlimit %u",
-		   st->drop_overlimit);
-	print_uint(PRINT_ANY, "hh_overlimit", " hh_overlimit %u",
-		   st->hh_overlimit);
-	print_uint(PRINT_ANY, "tot_hh", " tot_hh %u", st->hh_tot_count);
-	print_uint(PRINT_ANY, "cur_hh", " cur_hh %u", st->hh_cur_count);
-
+	fprintf(f, "  drop_overlimit %u hh_overlimit %u tot_hh %u cur_hh %u",
+		st->drop_overlimit, st->hh_overlimit,
+		st->hh_tot_count, st->hh_cur_count);
 	return 0;
 }
 

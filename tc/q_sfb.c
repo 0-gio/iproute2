@@ -15,6 +15,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <syslog.h>
 #include <fcntl.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -48,17 +49,18 @@ static int get_prob(__u32 *val, const char *arg)
 }
 
 static int sfb_parse_opt(struct qdisc_util *qu, int argc, char **argv,
-			 struct nlmsghdr *n, const char *dev)
+			 struct nlmsghdr *n)
 {
-	struct tc_sfb_qopt opt = {
-		.rehash_interval = 600*1000,
-		.warmup_time = 60*1000,
-		.penalty_rate = 10,
-		.penalty_burst = 20,
-		.increment = (SFB_MAX_PROB + 1000) / 2000,
-		.decrement = (SFB_MAX_PROB + 10000) / 20000,
-	};
+	struct tc_sfb_qopt opt;
 	struct rtattr *tail;
+
+	memset(&opt, 0, sizeof(opt));
+	opt.rehash_interval = 600*1000;
+	opt.warmup_time = 60*1000;
+	opt.penalty_rate = 10;
+	opt.penalty_burst = 20;
+	opt.increment = (SFB_MAX_PROB + 1000) / 2000;
+	opt.decrement = (SFB_MAX_PROB + 10000) / 20000;
 
 	while (argc > 0) {
 	    if (strcmp(*argv, "rehash") == 0) {
@@ -132,9 +134,10 @@ static int sfb_parse_opt(struct qdisc_util *qu, int argc, char **argv,
 	if (opt.bin_size == 0)
 		opt.bin_size = (opt.max * 4 + 3) / 5;
 
-	tail = addattr_nest(n, 1024, TCA_OPTIONS);
+	tail = NLMSG_TAIL(n);
+	addattr_l(n, 1024, TCA_OPTIONS, NULL, 0);
 	addattr_l(n, 1024, TCA_SFB_PARMS, &opt, sizeof(opt));
-	addattr_nest_end(n, tail);
+	tail->rta_len = (void *) NLMSG_TAIL(n) - (void *) tail;
 	return 0;
 }
 
@@ -142,8 +145,6 @@ static int sfb_print_opt(struct qdisc_util *qu, FILE *f, struct rtattr *opt)
 {
 	struct rtattr *tb[__TCA_SFB_MAX];
 	struct tc_sfb_qopt *qopt;
-
-	SPRINT_BUF(b1);
 
 	if (opt == NULL)
 		return 0;
@@ -155,27 +156,15 @@ static int sfb_print_opt(struct qdisc_util *qu, FILE *f, struct rtattr *opt)
 	if (RTA_PAYLOAD(tb[TCA_SFB_PARMS]) < sizeof(*qopt))
 		return -1;
 
-	print_uint(PRINT_JSON, "rehash", NULL, qopt->rehash_interval * 1000);
-	print_string(PRINT_FP, NULL, "rehash %s ",
-		     sprint_time(qopt->rehash_interval * 1000, b1));
-
-	print_uint(PRINT_JSON, "db", NULL, qopt->warmup_time * 1000);
-	print_string(PRINT_FP, NULL, "db %s ",
-		     sprint_time(qopt->warmup_time * 1000, b1));
-
-	print_uint(PRINT_ANY, "limit", "limit %up ", qopt->limit);
-	print_uint(PRINT_ANY, "max", "max %up ", qopt->max);
-	print_uint(PRINT_ANY, "target", "target %up ", qopt->bin_size);
-
-	print_float(PRINT_ANY, "increment", "increment %lg ",
-		    (double)qopt->increment / SFB_MAX_PROB);
-	print_float(PRINT_ANY, "decrement", "decrement %lg ",
-		    (double)qopt->decrement / SFB_MAX_PROB);
-
-	print_uint(PRINT_ANY, "penalty_rate", "penalty_rate %upps ",
-		   qopt->penalty_rate);
-	print_uint(PRINT_ANY, "penalty_burst", "penalty_burst %up ",
-		   qopt->penalty_burst);
+	fprintf(f,
+		"limit %d max %d target %d\n"
+		"  increment %.5f decrement %.5f penalty rate %d burst %d "
+		"(%ums %ums)",
+		qopt->limit, qopt->max, qopt->bin_size,
+		(double)qopt->increment / SFB_MAX_PROB,
+		(double)qopt->decrement / SFB_MAX_PROB,
+		qopt->penalty_rate, qopt->penalty_burst,
+		qopt->rehash_interval, qopt->warmup_time);
 
 	return 0;
 }
@@ -183,32 +172,24 @@ static int sfb_print_opt(struct qdisc_util *qu, FILE *f, struct rtattr *opt)
 static int sfb_print_xstats(struct qdisc_util *qu, FILE *f,
 			    struct rtattr *xstats)
 {
-	struct tc_sfb_xstats *st;
+    struct tc_sfb_xstats *st;
 
-	if (xstats == NULL)
-		return 0;
+    if (xstats == NULL)
+	    return 0;
 
-	if (RTA_PAYLOAD(xstats) < sizeof(*st))
-		return -1;
+    if (RTA_PAYLOAD(xstats) < sizeof(*st))
+	    return -1;
 
-	st = RTA_DATA(xstats);
+    st = RTA_DATA(xstats);
+    fprintf(f,
+	    "  earlydrop %u penaltydrop %u bucketdrop %u queuedrop %u childdrop %u marked %u\n"
+	    "  maxqlen %u maxprob %.5f avgprob %.5f ",
+	    st->earlydrop, st->penaltydrop, st->bucketdrop, st->queuedrop, st->childdrop,
+	    st->marked,
+	    st->maxqlen, (double)st->maxprob / SFB_MAX_PROB,
+		(double)st->avgprob / SFB_MAX_PROB);
 
-	print_uint(PRINT_ANY, "earlydrop", "  earlydrop %u", st->earlydrop);
-	print_uint(PRINT_ANY, "penaltydrop", " penaltydrop %u",
-		   st->penaltydrop);
-	print_uint(PRINT_ANY, "bucketdrop", " bucketdrop %u", st->bucketdrop);
-	print_uint(PRINT_ANY, "queuedrop", " queuedrop %u", st->queuedrop);
-	print_uint(PRINT_ANY, "childdrop", " childdrop %u", st->childdrop);
-	print_uint(PRINT_ANY, "marked", " marked %u", st->marked);
-	print_nl();
-	print_uint(PRINT_ANY, "maxqlen", "  maxqlen %u", st->maxqlen);
-
-	print_float(PRINT_ANY, "maxprob", " maxprob %lg",
-		    (double)st->maxprob / SFB_MAX_PROB);
-	print_float(PRINT_ANY, "avgprob", " avgprob %lg",
-		    (double)st->avgprob / SFB_MAX_PROB);
-
-	return 0;
+    return 0;
 }
 
 struct qdisc_util sfb_qdisc_util = {
