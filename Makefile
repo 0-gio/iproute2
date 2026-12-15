@@ -1,7 +1,3 @@
-ifndef VERBOSE
-MAKEFLAGS += --no-print-directory
-endif
-
 PREFIX?=/usr
 LIBDIR?=$(PREFIX)/lib
 SBINDIR?=/sbin
@@ -12,7 +8,6 @@ MANDIR?=$(DATADIR)/man
 ARPDDIR?=/var/lib/arpd
 # AVM: prefix path with = to mean "$SYSROOT/usr/include"
 KERNEL_INCLUDE?==/usr/include
-BASH_COMPDIR?=$(DATADIR)/bash-completion/completions
 
 # Path to db_185.h include
 DBM_INCLUDE:=$(DESTDIR)/usr/include
@@ -50,11 +45,11 @@ WFLAGS += -Wno-unused-parameter -Wno-sign-compare
 # AVM - add more flags for compiler and linker
 #     - use -idirafter so that kernel headers in sysroot take precedence
 CCOPTS += -idirafter../include
-CFLAGS := $(DEFAULT_CFLAGS_SRC) $(WFLAGS) $(CCOPTS)  $(DEFINES) $(CFLAGS)
+CFLAGS := $(DEFAULT_CFLAGS_SRC) $(WFLAGS) $(CCOPTS) $(DEFINES) $(CFLAGS)
 LDFLAGS = $(DEFAULT_LDFLAGS_APPL)
 YACCFLAGS = -d -t -v
 
-SUBDIRS=lib ip tc bridge #misc netem genl tipc devlink man
+SUBDIRS=lib ip tc bridge #misc netem genl tipc man
 
 LIBNETLINK=../lib/libnetlink.a ../lib/libutil.a
 LDLIBS += $(LIBNETLINK)
@@ -65,7 +60,7 @@ INSTALL_STRIP=install -s --strip-program=$(CROSS_COMPILE)strip
 all: Config
 	@set -e; \
 	for i in $(SUBDIRS); \
-	do echo; echo $$i; $(MAKE) $(MFLAGS) -C $$i; done
+	do $(MAKE) $(MFLAGS) -C $$i; done
 
 Config:
 	sh configure $(KERNEL_INCLUDE)
@@ -80,10 +75,8 @@ install install-strip: all
 		$(DESTDIR)$(DOCDIR)/examples
 	$(INSTALL) -m 0644 $(shell find examples/diffserv -maxdepth 1 -type f) \
 		$(DESTDIR)$(DOCDIR)/examples/diffserv
-	@for i in $(SUBDIRS) doc; do $(MAKE) -C $$i install; done
+	@for i in $(SUBDIRS) doc; do $(MAKE) -C $$i $@; done
 	$(INSTALL) -m 0644 $(shell find etc/iproute2 -maxdepth 1 -type f) $(DESTDIR)$(CONFDIR)
-	$(INSTALL) -m 0755 -d $(DESTDIR)$(BASH_COMPDIR)
-	$(INSTALL) -m 0644 bash-completion/tc $(DESTDIR)$(BASH_COMPDIR)
 
 snapshot:
 	echo "static const char SNAPSHOT[] = \""`date +%y%m%d`"\";" \
