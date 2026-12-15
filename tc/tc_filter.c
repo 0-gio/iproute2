@@ -15,6 +15,8 @@
 #include <unistd.h>
 #include <syslog.h>
 #include <fcntl.h>
+#include <net/if.h>
+#include <net/if_arp.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
@@ -30,8 +32,8 @@ static void usage(void);
 
 static void usage(void)
 {
-	fprintf(stderr, "Usage: tc filter [ add | del | change | replace | show ] dev STRING\n");
-	fprintf(stderr, "       [ pref PRIO ] protocol PROTO\n");
+	fprintf(stderr, "Usage: tc filter [ add | del | change | get ] dev STRING\n");
+	fprintf(stderr, "       [ pref PRIO ] [ protocol PROTO ]\n");
 	fprintf(stderr, "       [ estimator INTERVAL TIME_CONSTANT ]\n");
 	fprintf(stderr, "       [ root | classid CLASSID ] [ handle FILTERID ]\n");
 	fprintf(stderr, "       [ [ FILTER_TYPE ] [ help | OPTIONS ] ]\n");
@@ -45,7 +47,7 @@ static void usage(void)
 }
 
 
-static int tc_filter_modify(int cmd, unsigned flags, int argc, char **argv)
+int tc_filter_modify(int cmd, unsigned flags, int argc, char **argv)
 {
 	struct {
 		struct nlmsghdr 	n;
@@ -55,7 +57,6 @@ static int tc_filter_modify(int cmd, unsigned flags, int argc, char **argv)
 	struct filter_util *q = NULL;
 	__u32 prio = 0;
 	__u32 protocol = 0;
-	int protocol_set = 0;
 	char *fhandle = NULL;
 	char  d[16];
 	char  k[16];
@@ -71,9 +72,6 @@ static int tc_filter_modify(int cmd, unsigned flags, int argc, char **argv)
 	req.n.nlmsg_flags = NLM_F_REQUEST|flags;
 	req.n.nlmsg_type = cmd;
 	req.t.tcm_family = AF_UNSPEC;
-
-	if (cmd == RTM_NEWTFILTER && flags & NLM_F_CREATE)
-		protocol = htons(ETH_P_ALL);
 
 	while (argc > 0) {
 		if (strcmp(*argv, "dev") == 0) {
@@ -93,7 +91,7 @@ static int tc_filter_modify(int cmd, unsigned flags, int argc, char **argv)
 			if (req.t.tcm_parent)
 				duparg("parent", *argv);
 			if (get_tc_classid(&handle, *argv))
-				invarg("Invalid parent ID", *argv);
+				invarg(*argv, "Invalid parent ID");
 			req.t.tcm_parent = handle;
 		} else if (strcmp(*argv, "handle") == 0) {
 			NEXT_ARG();
@@ -105,23 +103,21 @@ static int tc_filter_modify(int cmd, unsigned flags, int argc, char **argv)
 			NEXT_ARG();
 			if (prio)
 				duparg("priority", *argv);
-			if (get_u32(&prio, *argv, 0) || prio > 0xFFFF)
-				invarg("invalid priority value", *argv);
+			if (get_u32(&prio, *argv, 0))
+				invarg(*argv, "invalid prpriority value");
 		} else if (matches(*argv, "protocol") == 0) {
 			__u16 id;
 			NEXT_ARG();
-			if (protocol_set)
+			if (protocol)
 				duparg("protocol", *argv);
 			if (ll_proto_a2n(&id, *argv))
-				invarg("invalid protocol", *argv);
+				invarg(*argv, "invalid protocol");
 			protocol = id;
-			protocol_set = 1;
 		} else if (matches(*argv, "estimator") == 0) {
 			if (parse_estimator(&argc, &argv, &est) < 0)
 				return -1;
 		} else if (matches(*argv, "help") == 0) {
 			usage();
-			return 0;
 		} else {
 			strncpy(k, *argv, sizeof(k)-1);
 
@@ -167,7 +163,7 @@ static int tc_filter_modify(int cmd, unsigned flags, int argc, char **argv)
 		}
 	}
 
-	if (rtnl_talk(&rth, &req.n, 0, 0, NULL) < 0) {
+ 	if (rtnl_talk(&rth, &req.n, 0, 0, NULL, NULL, NULL) < 0) {
 		fprintf(stderr, "We have an error talking to the kernel\n");
 		return 2;
 	}
@@ -179,10 +175,9 @@ static __u32 filter_parent;
 static int filter_ifindex;
 static __u32 filter_prio;
 static __u32 filter_protocol;
-__u16 f_proto = 0;
 
-int print_filter(const struct sockaddr_nl *who,
-			struct nlmsghdr *n,
+static int print_filter(const struct sockaddr_nl *who,
+			struct nlmsghdr *n, 
 			void *arg)
 {
 	FILE *fp = (FILE*)arg;
@@ -226,13 +221,13 @@ int print_filter(const struct sockaddr_nl *who,
 		}
 	}
 	if (t->tcm_info) {
-		f_proto = TC_H_MIN(t->tcm_info);
+		__u32 protocol = TC_H_MIN(t->tcm_info);
 		__u32 prio = TC_H_MAJ(t->tcm_info)>>16;
-		if (!filter_protocol || filter_protocol != f_proto) {
-			if (f_proto) {
+		if (!filter_protocol || filter_protocol != protocol) {
+			if (protocol) {
 				SPRINT_BUF(b1);
 				fprintf(fp, "protocol %s ",
-					ll_proto_n2a(f_proto, b1, sizeof(b1)));
+					ll_proto_n2a(protocol, b1, sizeof(b1)));
 			}
 		}
 		if (!filter_prio || filter_prio != prio) {
@@ -240,7 +235,7 @@ int print_filter(const struct sockaddr_nl *who,
 				fprintf(fp, "pref %u ", prio);
 		}
 	}
-	fprintf(fp, "%s ", rta_getattr_str(tb[TCA_KIND]));
+	fprintf(fp, "%s ", (char*)RTA_DATA(tb[TCA_KIND]));
 	q = get_filter_kind(RTA_DATA(tb[TCA_KIND]));
 	if (tb[TCA_OPTIONS]) {
 		if (q)
@@ -260,7 +255,7 @@ int print_filter(const struct sockaddr_nl *who,
 }
 
 
-static int tc_filter_list(int argc, char **argv)
+int tc_filter_list(int argc, char **argv)
 {
 	struct tcmsg t;
 	char d[16];
@@ -290,7 +285,7 @@ static int tc_filter_list(int argc, char **argv)
 			if (t.tcm_parent)
 				duparg("parent", *argv);
 			if (get_tc_classid(&handle, *argv))
-				invarg("invalid parent ID", *argv);
+				invarg(*argv, "invalid parent ID");
 			filter_parent = t.tcm_parent = handle;
 		} else if (strcmp(*argv, "handle") == 0) {
 			NEXT_ARG();
@@ -303,7 +298,7 @@ static int tc_filter_list(int argc, char **argv)
 			if (prio)
 				duparg("priority", *argv);
 			if (get_u32(&prio, *argv, 0))
-				invarg("invalid preference", *argv);
+				invarg(*argv, "invalid preference");
 			filter_prio = prio;
 		} else if (matches(*argv, "protocol") == 0) {
 			__u16 res;
@@ -311,7 +306,7 @@ static int tc_filter_list(int argc, char **argv)
 			if (protocol)
 				duparg("protocol", *argv);
 			if (ll_proto_a2n(&res, *argv))
-				invarg("invalid protocol", *argv);
+				invarg(*argv, "invalid protocol");
 			protocol = res;
 			filter_protocol = protocol;
 		} else if (matches(*argv, "help") == 0) {
@@ -341,7 +336,7 @@ static int tc_filter_list(int argc, char **argv)
 		return 1;
 	}
 
- 	if (rtnl_dump_filter(&rth, print_filter, stdout) < 0) {
+ 	if (rtnl_dump_filter(&rth, print_filter, stdout, NULL, NULL) < 0) {
 		fprintf(stderr, "Dump terminated\n");
 		return 1;
 	}
@@ -368,10 +363,8 @@ int do_filter(int argc, char **argv)
 	if (matches(*argv, "list") == 0 || matches(*argv, "show") == 0
 	    || matches(*argv, "lst") == 0)
 		return tc_filter_list(argc-1, argv+1);
-	if (matches(*argv, "help") == 0) {
+	if (matches(*argv, "help") == 0)
 		usage();
-		return 0;
-        }
 	fprintf(stderr, "Command \"%s\" is unknown, try \"tc filter help\".\n", *argv);
 	return -1;
 }

@@ -1,1 +1,1 @@
-static const char SNAPSHOT[] = "130903";
+static char SNAPSHOT[] = "060323";

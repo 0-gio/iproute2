@@ -20,7 +20,6 @@
 #include <arpa/inet.h>
 #include <string.h>
 #include <math.h>
-#include <malloc.h>
 
 #include "utils.h"
 #include "tc_util.h"
@@ -30,28 +29,22 @@ static int usage(void);
 
 static int usage(void)
 {
-	fprintf(stderr, "Usage: tc qdisc [ add | del | replace | change | show ] dev STRING\n");
+	fprintf(stderr, "Usage: tc qdisc [ add | del | replace | change | get ] dev STRING\n");
 	fprintf(stderr, "       [ handle QHANDLE ] [ root | ingress | parent CLASSID ]\n");
 	fprintf(stderr, "       [ estimator INTERVAL TIME_CONSTANT ]\n");
-	fprintf(stderr, "       [ stab [ help | STAB_OPTIONS] ]\n");
 	fprintf(stderr, "       [ [ QDISC_KIND ] [ help | OPTIONS ] ]\n");
 	fprintf(stderr, "\n");
 	fprintf(stderr, "       tc qdisc show [ dev STRING ] [ingress]\n");
 	fprintf(stderr, "Where:\n");
 	fprintf(stderr, "QDISC_KIND := { [p|b]fifo | tbf | prio | cbq | red | etc. }\n");
 	fprintf(stderr, "OPTIONS := ... try tc qdisc add <desired QDISC_KIND> help\n");
-	fprintf(stderr, "STAB_OPTIONS := ... try tc qdisc add stab help\n");
 	return -1;
 }
 
-static int tc_qdisc_modify(int cmd, unsigned flags, int argc, char **argv)
+int tc_qdisc_modify(int cmd, unsigned flags, int argc, char **argv)
 {
 	struct qdisc_util *q = NULL;
 	struct tc_estimator est;
-	struct {
-		struct tc_sizespec	szopts;
-		__u16			*data;
-	} stab;
 	char  d[16];
 	char  k[16];
 	struct {
@@ -61,7 +54,6 @@ static int tc_qdisc_modify(int cmd, unsigned flags, int argc, char **argv)
 	} req;
 
 	memset(&req, 0, sizeof(req));
-	memset(&stab, 0, sizeof(stab));
 	memset(&est, 0, sizeof(est));
 	memset(&d, 0, sizeof(d));
 	memset(&k, 0, sizeof(k));
@@ -83,7 +75,7 @@ static int tc_qdisc_modify(int cmd, unsigned flags, int argc, char **argv)
 				duparg("handle", *argv);
 			NEXT_ARG();
 			if (get_qdisc_handle(&handle, *argv))
-				invarg("invalid qdisc ID", *argv);
+				invarg(*argv, "invalid qdisc ID");
 			req.t.tcm_handle = handle;
 		} else if (strcmp(*argv, "root") == 0) {
 			if (req.t.tcm_parent) {
@@ -111,15 +103,11 @@ static int tc_qdisc_modify(int cmd, unsigned flags, int argc, char **argv)
 			if (req.t.tcm_parent)
 				duparg("parent", *argv);
 			if (get_tc_classid(&handle, *argv))
-				invarg("invalid parent ID", *argv);
+				invarg(*argv, "invalid parent ID");
 			req.t.tcm_parent = handle;
 		} else if (matches(*argv, "estimator") == 0) {
 			if (parse_estimator(&argc, &argv, &est))
 				return -1;
-		} else if (matches(*argv, "stab") == 0) {
-			if (parse_size_table(&argc, &argv, &stab.szopts) < 0)
-				return -1;
-			continue;
 		} else if (matches(*argv, "help") == 0) {
 			usage();
 		} else {
@@ -137,41 +125,21 @@ static int tc_qdisc_modify(int cmd, unsigned flags, int argc, char **argv)
 	if (est.ewma_log)
 		addattr_l(&req.n, sizeof(req), TCA_RATE, &est, sizeof(est));
 
-	if (argc) {
-		if (q) {
-			if (!q->parse_qopt) {
-				fprintf(stderr, "qdisc '%s' does not support option parsing\n", k);
-				return -1;
-			}
-			if (q->parse_qopt(q, argc, argv, &req.n))
-				return 1;
-		} else {
+	if (q) {
+		if (!q->parse_qopt) {
+			fprintf(stderr, "qdisc '%s' does not support option parsing\n", k);
+			return -1;
+		}
+		if (q->parse_qopt(q, argc, argv, &req.n))
+			return 1;
+	} else {
+		if (argc) {
 			if (matches(*argv, "help") == 0)
 				usage();
 
 			fprintf(stderr, "Garbage instead of arguments \"%s ...\". Try \"tc qdisc help\".\n", *argv);
 			return -1;
 		}
-	}
-
-	if (check_size_table_opts(&stab.szopts)) {
-		struct rtattr *tail;
-
-		if (tc_calc_size_table(&stab.szopts, &stab.data) < 0) {
-			fprintf(stderr, "failed to calculate size table.\n");
-			return -1;
-		}
-
-		tail = NLMSG_TAIL(&req.n);
-		addattr_l(&req.n, sizeof(req), TCA_STAB, NULL, 0);
-		addattr_l(&req.n, sizeof(req), TCA_STAB_BASE, &stab.szopts,
-			  sizeof(stab.szopts));
-		if (stab.data)
-			addattr_l(&req.n, sizeof(req), TCA_STAB_DATA, stab.data,
-				  stab.szopts.tsize * sizeof(__u16));
-		tail->rta_len = (void *)NLMSG_TAIL(&req.n) - (void *)tail;
-		if (stab.data)
-			free(stab.data);
 	}
 
 	if (d[0])  {
@@ -186,7 +154,7 @@ static int tc_qdisc_modify(int cmd, unsigned flags, int argc, char **argv)
 		req.t.tcm_ifindex = idx;
 	}
 
-	if (rtnl_talk(&rth, &req.n, 0, 0, NULL) < 0)
+ 	if (rtnl_talk(&rth, &req.n, 0, 0, NULL, NULL, NULL) < 0) 
 		return 2;
 
 	return 0;
@@ -194,8 +162,8 @@ static int tc_qdisc_modify(int cmd, unsigned flags, int argc, char **argv)
 
 static int filter_ifindex;
 
-int print_qdisc(const struct sockaddr_nl *who,
-		       struct nlmsghdr *n,
+static int print_qdisc(const struct sockaddr_nl *who, 
+		       struct nlmsghdr *n, 
 		       void *arg)
 {
 	FILE *fp = (FILE*)arg;
@@ -229,7 +197,7 @@ int print_qdisc(const struct sockaddr_nl *who,
 	if (n->nlmsg_type == RTM_DELQDISC)
 		fprintf(fp, "deleted ");
 
-	fprintf(fp, "qdisc %s %x: ", rta_getattr_str(tb[TCA_KIND]), t->tcm_handle>>16);
+	fprintf(fp, "qdisc %s %x: ", (char*)RTA_DATA(tb[TCA_KIND]), t->tcm_handle>>16);
 	if (filter_ifindex == 0)
 		fprintf(fp, "dev %s ", ll_index_to_name(t->tcm_ifindex));
 	if (t->tcm_parent == TC_H_ROOT)
@@ -241,13 +209,13 @@ int print_qdisc(const struct sockaddr_nl *who,
 	if (t->tcm_info != 1) {
 		fprintf(fp, "refcnt %d ", t->tcm_info);
 	}
-	/* pfifo_fast is generic enough to warrant the hardcoding --JHS */
-
+	/* pfifo_fast is generic enough to warrant the hardcoding --JHS */	
+		
 	if (0 == strcmp("pfifo_fast", RTA_DATA(tb[TCA_KIND])))
 		q = get_qdisc_kind("prio");
 	else
 		q = get_qdisc_kind(RTA_DATA(tb[TCA_KIND]));
-
+	
 	if (tb[TCA_OPTIONS]) {
 		if (q)
 			q->print_qopt(q, fp, tb[TCA_OPTIONS]);
@@ -255,10 +223,6 @@ int print_qdisc(const struct sockaddr_nl *who,
 			fprintf(fp, "[cannot parse qdisc parameters]");
 	}
 	fprintf(fp, "\n");
-	if (show_details && tb[TCA_STAB]) {
-		print_size_table(fp, " ", tb[TCA_STAB]);
-		fprintf(fp, "\n");
-	}
 	if (show_stats) {
 		struct rtattr *xstats = NULL;
 
@@ -277,7 +241,7 @@ int print_qdisc(const struct sockaddr_nl *who,
 }
 
 
-static int tc_qdisc_list(int argc, char **argv)
+int tc_qdisc_list(int argc, char **argv)
 {
 	struct tcmsg t;
 	char d[16];
@@ -285,7 +249,7 @@ static int tc_qdisc_list(int argc, char **argv)
 	memset(&t, 0, sizeof(t));
 	t.tcm_family = AF_UNSPEC;
 	memset(&d, 0, sizeof(d));
-
+	
 	while (argc > 0) {
 		if (strcmp(*argv, "dev") == 0) {
 			NEXT_ARG();
@@ -323,7 +287,7 @@ static int tc_qdisc_list(int argc, char **argv)
 		return 1;
 	}
 
- 	if (rtnl_dump_filter(&rth, print_qdisc, stdout) < 0) {
+ 	if (rtnl_dump_filter(&rth, print_qdisc, stdout, NULL, NULL) < 0) {
 		fprintf(stderr, "Dump terminated\n");
 		return 1;
 	}
@@ -352,10 +316,8 @@ int do_qdisc(int argc, char **argv)
 	if (matches(*argv, "list") == 0 || matches(*argv, "show") == 0
 	    || matches(*argv, "lst") == 0)
 		return tc_qdisc_list(argc-1, argv+1);
-	if (matches(*argv, "help") == 0) {
+	if (matches(*argv, "help") == 0)
 		usage();
-		return 0;
-        }
 	fprintf(stderr, "Command \"%s\" is unknown, try \"tc qdisc help\".\n", *argv);
 	return -1;
 }

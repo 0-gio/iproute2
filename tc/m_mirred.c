@@ -1,13 +1,13 @@
 /*
- * m_egress.c		ingress/egress packet mirror/redir actions module
+ * m_egress.c		ingress/egress packet mirror/redir actions module 
  *
  *		This program is free software; you can distribute it and/or
  *		modify it under the terms of the GNU General Public License
  *		as published by the Free Software Foundation; either version
  *		2 of the License, or (at your option) any later version.
  *
- * Authors:  J Hadi Salim (hadi@cyberus.ca)
- *
+ * Authors:  J Hadi Salim (hadi@cyberus.ca) 
+ * 
  * TODO: Add Ingress support
  *
  */
@@ -26,26 +26,22 @@
 #include "tc_common.h"
 #include <linux/tc_act/tc_mirred.h>
 
+int mirred_d = 1;
+
 static void
 explain(void)
 {
 	fprintf(stderr, "Usage: mirred <DIRECTION> <ACTION> [index INDEX] <dev DEVICENAME> \n");
 	fprintf(stderr, "where: \n");
-	fprintf(stderr, "\tDIRECTION := <ingress | egress>\n");
-	fprintf(stderr, "\tACTION := <mirror | redirect>\n");
-	fprintf(stderr, "\tINDEX  is the specific policy instance id\n");
-	fprintf(stderr, "\tDEVICENAME is the devicename \n");
-
+	fprintf(stderr, "DIRECTION := <ingress | egress>\n");
+	fprintf(stderr, "aCTION := <mirror | redirect>\n");
+	fprintf(stderr, "     : INDEX  is the specific policy instance id\n");
+	fprintf(stderr, "     : DEVICENAME is the devicename \n");
 }
 
-static void
-usage(void)
-{
-	explain();
-	exit(-1);
-}
+#define usage() return(-1)
 
-static const char *mirred_n2a(int action)
+char *mirred_n2a(int action)
 {
 	switch (action) {
 	case TCA_EGRESS_REDIR:
@@ -61,9 +57,8 @@ static const char *mirred_n2a(int action)
 	}
 }
 
-static int
-parse_egress(struct action_util *a, int *argc_p, char ***argv_p,
-	     int tca_id, struct nlmsghdr *n)
+int
+parse_egress(struct action_util *a, int *argc_p, char ***argv_p, int tca_id, struct nlmsghdr *n)
 {
 
 	int argc = *argc_p;
@@ -105,7 +100,7 @@ parse_egress(struct action_util *a, int *argc_p, char ***argv_p,
 			} else if (!mirror && matches(*argv, "mirror") == 0) {
 				mirror=1;
 				if (redir) {
-					fprintf(stderr, "Can't have both mirror and redir\n");
+					fprintf(stderr, "Cant have both mirror and redir\n");
 					return -1;
 				}
 				p.eaction = TCA_EGRESS_MIRROR;
@@ -114,7 +109,7 @@ parse_egress(struct action_util *a, int *argc_p, char ***argv_p,
 			} else if (!redir && matches(*argv, "redirect") == 0) {
 				redir=1;
 				if (mirror) {
-					fprintf(stderr, "Can't have both mirror and redir\n");
+					fprintf(stderr, "Cant have both mirror and redir\n");
 					return -1;
 				}
 				p.eaction = TCA_EGRESS_REDIR;
@@ -138,6 +133,7 @@ parse_egress(struct action_util *a, int *argc_p, char ***argv_p,
 	}
 
 	if (!ok && !iok) {
+		explain();
 		return -1;
 	}
 
@@ -195,6 +191,9 @@ parse_egress(struct action_util *a, int *argc_p, char ***argv_p,
 		}
 	}
 
+	if (mirred_d)
+		fprintf(stdout, "Action %d device %s ifindex %d\n",p.action, d,p.ifindex);
+
 	tail = NLMSG_TAIL(n);
 	addattr_l(n, MAX_MSG, tca_id, NULL, 0);
 	addattr_l(n, MAX_MSG, TCA_MIRRED_PARMS, &p, sizeof (p));
@@ -206,23 +205,22 @@ parse_egress(struct action_util *a, int *argc_p, char ***argv_p,
 }
 
 
-static int
-parse_mirred(struct action_util *a, int *argc_p, char ***argv_p,
-	     int tca_id, struct nlmsghdr *n)
+int
+parse_mirred(struct action_util *a, int *argc_p, char ***argv_p, int tca_id, struct nlmsghdr *n)
 {
 
 	int argc = *argc_p;
 	char **argv = *argv_p;
 
 	if (argc < 0) {
-		fprintf(stderr,"mirred bad argument count %d\n", argc);
+		fprintf(stderr,"mirred bad arguement count %d\n", argc);
 		return -1;
 	}
 
 	if (matches(*argv, "mirred") == 0) {
 		NEXT_ARG();
 	} else {
-		fprintf(stderr,"mirred bad argument %s\n", *argv);
+		fprintf(stderr,"mirred bad arguement %s\n", *argv);
 		return -1;
 	}
 
@@ -237,17 +235,16 @@ parse_mirred(struct action_util *a, int *argc_p, char ***argv_p,
 
 	} else if (matches(*argv, "ingress") == 0) {
 		fprintf(stderr,"mirred ingress not supported at the moment\n");
-	} else if (matches(*argv, "help") == 0) {
-		usage();
+
 	} else {
-		fprintf(stderr,"mirred option not supported %s\n", *argv);
+		fprintf(stderr,"mirred not supported %s\n", *argv);
 	}
 
 	return -1;
-
+	
 }
 
-static int
+int
 print_mirred(struct action_util *au,FILE * f, struct rtattr *arg)
 {
 	struct tc_mirred *p;

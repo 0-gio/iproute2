@@ -6,8 +6,8 @@
  *		as published by the Free Software Foundation; either version
  *		2 of the License, or (at your option) any later version.
  *
- * Authors:  J Hadi Salim (hadi@cyberus.ca)
- *
+ * Authors:  J Hadi Salim (hadi@cyberus.ca) 
+ * 
  * TODO:
  * - parse to be passed a filedescriptor for logging purposes
  *
@@ -35,37 +35,15 @@ int gact_ld = 0 ; //fuckin backward compatibility
 int batch_c = 0;
 int tab_flush = 0;
 
-static void act_usage(void)
+void act_usage(void)
 {
-	/*XXX: In the near future add a action->print_help to improve
-	 * usability
-	 * This would mean new tc will not be backward compatible
-	 * with any action .so from the old days. But if someone really
-	 * does that, they would know how to fix this ..
-	 *
-	*/
-	fprintf (stderr, "usage: tc actions <ACTSPECOP>*\n");
-	fprintf(stderr,
-		"Where: \tACTSPECOP := ACR | GD | FL\n"
-			"\tACR := add | change | replace <ACTSPEC>* \n"
-			"\tGD := get | delete | <ACTISPEC>*\n"
-			"\tFL := ls | list | flush | <ACTNAMESPEC>\n"
-			"\tACTNAMESPEC :=  action <ACTNAME>\n"
-			"\tACTISPEC := <ACTNAMESPEC> <INDEXSPEC>\n"
-			"\tACTSPEC := action <ACTDETAIL> [INDEXSPEC]\n"
-			"\tINDEXSPEC := index <32 bit indexvalue>\n"
-			"\tACTDETAIL := <ACTNAME> <ACTPARAMS>\n"
-			"\t\tExample ACTNAME is gact, mirred etc\n"
-			"\t\tEach action has its own parameters (ACTPARAMS)\n"
-			"\n");
-
-	exit(-1);
+	fprintf (stderr, "action usage improper\n");
 }
 
 static int print_noaopt(struct action_util *au, FILE *f, struct rtattr *opt)
 {
 	if (opt && RTA_PAYLOAD(opt))
-		fprintf(f, "[Unknown action, optlen=%u] ",
+		fprintf(f, "[Unknown action, optlen=%u] ", 
 			(unsigned) RTA_PAYLOAD(opt));
 	return 0;
 }
@@ -83,7 +61,7 @@ static int parse_noaopt(struct action_util *au, int *argc_p, char ***argv_p, int
 	return -1;
 }
 
-static struct action_util *get_action_kind(char *str)
+struct action_util *get_action_kind(char *str)
 {
 	static void *aBODY;
 	void *dlh;
@@ -98,8 +76,8 @@ restart_s:
 			return a;
 	}
 
-	snprintf(buf, sizeof(buf), "%s/m_%s.so", get_tc_lib(), str);
-	dlh = dlopen(buf, RTLD_LAZY | RTLD_GLOBAL);
+	snprintf(buf, sizeof(buf), "m_%s.so", str);
+	dlh = dlopen(buf, RTLD_LAZY);
 	if (dlh == NULL) {
 		dlh = aBODY;
 		if (dlh == NULL) {
@@ -138,8 +116,8 @@ noexist:
 	return a;
 }
 
-static int
-new_cmd(char **argv)
+int
+new_cmd(char **argv) 
 {
 	if ((matches(*argv, "change") == 0) ||
 		(matches(*argv, "replace") == 0)||
@@ -203,7 +181,7 @@ done0:
 					goto done;
 			}
 
-			if (NULL == a) {
+			if (NULL == a) { 
 				goto bad_val;
 			}
 
@@ -235,13 +213,13 @@ done:
 	*argv_p = argv;
 	return 0;
 bad_val:
-	/* no need to undo things, returning from here should
+	/* no need to undo things, returning from here should 
 	 * cause enough pain */
 	fprintf(stderr, "parse_action: bad value (%d:%s)!\n",argc,*argv);
 	return -1;
 }
 
-static int
+int
 tc_print_one_action(FILE * f, struct rtattr *arg)
 {
 
@@ -315,7 +293,7 @@ tc_print_action(FILE * f, const struct rtattr *arg)
 	return 0;
 }
 
-int print_action(const struct sockaddr_nl *who,
+static int do_print_action(const struct sockaddr_nl *who,
 			   struct nlmsghdr *n,
 			   void *arg)
 {
@@ -335,13 +313,13 @@ int print_action(const struct sockaddr_nl *who,
 
 	if (NULL == tb[TCA_ACT_TAB]) {
 		if (n->nlmsg_type != RTM_GETACTION)
-			fprintf(stderr, "print_action: NULL kind\n");
+			fprintf(stderr, "do_print_action: NULL kind\n");
 		return -1;
-	}
+	}     
 
 	if (n->nlmsg_type == RTM_DELACTION) {
 		if (n->nlmsg_flags & NLM_F_ROOT) {
-			fprintf(fp, "Flushed table ");
+			fprintf(fp, "Flushed table "); 
 			tab_flush = 1;
 		} else {
 			fprintf(fp, "deleted action ");
@@ -355,7 +333,7 @@ int print_action(const struct sockaddr_nl *who,
 	return 0;
 }
 
-static int tc_action_gd(int cmd, unsigned flags, int *argc_p, char ***argv_p)
+int tc_action_gd(int cmd, unsigned flags, int *argc_p, char ***argv_p)
 {
 	char k[16];
 	struct action_util *a = NULL;
@@ -403,7 +381,7 @@ static int tc_action_gd(int cmd, unsigned flags, int *argc_p, char ***argv_p)
 
 		strncpy(k, *argv, sizeof (k) - 1);
 		a = get_action_kind(k);
-		if (NULL == a) {
+		if (NULL == a) { 
 			fprintf(stderr, "Error: non existent action: %s\n",k);
 			ret = -1;
 			goto bad_val;
@@ -451,12 +429,12 @@ static int tc_action_gd(int cmd, unsigned flags, int *argc_p, char ***argv_p)
 	if (cmd == RTM_GETACTION)
 		ans = &req.n;
 
-	if (rtnl_talk(&rth, &req.n, 0, 0, ans) < 0) {
+	if (rtnl_talk(&rth, &req.n, 0, 0, ans, NULL, NULL) < 0) {
 		fprintf(stderr, "We have an error talking to the kernel\n");
 		return 1;
 	}
 
-	if (ans && print_action(NULL, &req.n, (void*)stdout) < 0) {
+	if (ans && do_print_action(NULL, &req.n, (void*)stdout) < 0) {
 		fprintf(stderr, "Dump terminated\n");
 		return 1;
 	}
@@ -467,7 +445,7 @@ bad_val:
 	return ret;
 }
 
-static int tc_action_modify(int cmd, unsigned flags, int *argc_p, char ***argv_p)
+int tc_action_modify(int cmd, unsigned flags, int *argc_p, char ***argv_p)
 {
 	int argc = *argc_p;
 	char **argv = *argv_p;
@@ -496,7 +474,7 @@ static int tc_action_modify(int cmd, unsigned flags, int *argc_p, char ***argv_p
 	}
 	tail->rta_len = (void *) NLMSG_TAIL(&req.n) - (void *) tail;
 
-	if (rtnl_talk(&rth, &req.n, 0, 0, NULL) < 0) {
+	if (rtnl_talk(&rth, &req.n, 0, 0, NULL, NULL, NULL) < 0) {
 		fprintf(stderr, "We have an error talking to the kernel\n");
 		ret = -1;
 	}
@@ -507,7 +485,7 @@ static int tc_action_modify(int cmd, unsigned flags, int *argc_p, char ***argv_p
 	return ret;
 }
 
-static int tc_act_list_or_flush(int argc, char **argv, int event)
+int tc_act_list_or_flush(int argc, char **argv, int event)
 {
 	int ret = 0, prio = 0, msg_size = 0;
 	char k[16];
@@ -536,7 +514,7 @@ static int tc_act_list_or_flush(int argc, char **argv, int event)
 	}
 #endif
 	a = get_action_kind(k);
-	if (NULL == a) {
+	if (NULL == a) { 
 		fprintf(stderr,"bad action %s\n",k);
 		goto bad_val;
 	}
@@ -553,20 +531,20 @@ static int tc_act_list_or_flush(int argc, char **argv, int event)
 
 	msg_size = NLMSG_ALIGN(req.n.nlmsg_len) - NLMSG_ALIGN(sizeof(struct nlmsghdr));
 
-	if (event == RTM_GETACTION) {
+	if (event == RTM_GETACTION) { 
 		if (rtnl_dump_request(&rth, event, (void *)&req.t, msg_size) < 0) {
 			perror("Cannot send dump request");
 			return 1;
 		}
-		ret = rtnl_dump_filter(&rth, print_action, stdout);
+		ret = rtnl_dump_filter(&rth, do_print_action, stdout, NULL, NULL);
 	}
 
-	if (event == RTM_DELACTION) {
+	if (event == RTM_DELACTION) { 
 		req.n.nlmsg_len = NLMSG_ALIGN(req.n.nlmsg_len);
 		req.n.nlmsg_type = RTM_DELACTION;
 		req.n.nlmsg_flags |= NLM_F_ROOT;
 		req.n.nlmsg_flags |= NLM_F_REQUEST;
-		if (rtnl_talk(&rth, &req.n, 0, 0, NULL) < 0) {
+		if (rtnl_talk(&rth, &req.n, 0, 0, NULL, NULL, NULL) < 0) {
 			fprintf(stderr, "We have an error flushing\n");
 			return 1;
 		}
@@ -620,7 +598,7 @@ int do_action(int argc, char **argv)
 		}
 
 		if (ret < 0) {
-			fprintf(stderr, "Command \"%s\" is unknown, try \"tc actions help\".\n", *argv);
+			fprintf(stderr, "Command \"%s\" is unknown, try \"tc action help\".\n", *argv);
 			return -1;
 		}
 	}
