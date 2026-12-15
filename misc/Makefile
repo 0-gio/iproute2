@@ -7,7 +7,7 @@ include ../Config
 
 all: $(TARGETS)
 
-ss: $(SSOBJ)
+ss: $(SSOBJ) $(LIBUTIL)
 
 nstat: nstat.c
 	$(CC) $(CFLAGS) $(LDFLAGS) -o nstat nstat.c -lm

@@ -158,14 +158,22 @@ static int parse_ipt(struct action_util *a,int *argc_p,
 					printf(" %s error \n", m->name);
 					return -1;
 				}
-				tcipt_globals.opts =
-				    xtables_merge_options(
+				if (m->x6_options != NULL)
+					tcipt_globals.opts =
+					    xtables_options_xfrm(
+					        tcipt_globals.orig_opts,
+					        tcipt_globals.opts,
+					        m->x6_options,
+					        &m->option_offset);
+				else
+					tcipt_globals.opts =
+					    xtables_merge_options(
 #if (XTABLES_VERSION_CODE >= 6)
-				        tcipt_globals.orig_opts,
+					        tcipt_globals.orig_opts,
 #endif
-				        tcipt_globals.opts,
-				        m->extra_opts,
-				        &m->option_offset);
+					        tcipt_globals.opts,
+					        m->extra_opts,
+						&m->option_offset);
 			} else {
 				fprintf(stderr," failed to find target %s\n\n", optarg);
 				return -1;
@@ -176,8 +184,7 @@ static int parse_ipt(struct action_util *a,int *argc_p,
 		default:
 			memset(&fw, 0, sizeof (fw));
 			if (m) {
-				m->parse(c - m->option_offset, argv, 0,
-					 &m->tflags, NULL, &m->t);
+				xtables_option_tpcall(c, argv, 0, m, NULL);
 			} else {
 				fprintf(stderr," failed to find target %s\n\n", optarg);
 				return -1;
@@ -208,8 +215,8 @@ static int parse_ipt(struct action_util *a,int *argc_p,
 	}
 
 	/* check that we passed the correct parameters to the target */
-	if (m && m->final_check)
-		m->final_check(m->tflags);
+	if (m)
+		xtables_option_tfcall(m);
 
 	{
 		struct tcmsg *t = NLMSG_DATA(n);
@@ -350,7 +357,7 @@ print_ipt(struct action_util *au,FILE * f, struct rtattr *arg)
 	return 0;
 }
 
-struct action_util xt_action_util = {
+struct action_util ipt_action_util = {
         .id = "xt",
         .parse_aopt = parse_ipt,
         .print_aopt = print_ipt,
