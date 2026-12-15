@@ -4,10 +4,6 @@
 
 SHAREDLIBS=$(pwd)/../../sharedlibs
 KERNELINC="$FRITZ_BOX_CPPFLAGS"
-# compat include path
-if [ -d $SHAREDLIBS/sys-include ]; then
-  KERNELINC="$KERNELINC -I$SHAREDLIBS/sys-include"
-fi
 
 # Use race-free PID for the temporary file(s)
 if [ -d "$TMPDIR" ]; then
@@ -72,6 +68,3 @@ else
     echo "AVM_LLQ=no" >> config.mk
 fi
 rm -f $CCTEMP $CCTEMP.c
-
-# Copy Makefile over
-cp Makefile.in Makefile
