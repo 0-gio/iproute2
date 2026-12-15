@@ -97,8 +97,6 @@ replace " } "
 .IR TIME " ] [ "
 .B  rttvar
 .IR TIME " ] [ "
-.B  reordering
-.IR NUMBER " ] [ "
 .B  window
 .IR NUMBER " ] [ "
 .B  cwnd
@@ -112,9 +110,7 @@ replace " } "
 .B  initcwnd
 .IR NUMBER " ] [ "
 .B  initrwnd
-.IR NUMBER " ] [ "
-.B  quickack
-.IR BOOL " ]"
+.IR NUMBER " ]"
 
 .ti -8
 .IR TYPE " := [ "
@@ -250,16 +246,10 @@ The multiple routing tables enter the game when
 .I policy routing
 is used.
 
-.TP
-ip route add
-add new route
-.TP
-ip route change
-change route
-.TP
-ip route replace
-change or add new one
-.RS
+.SS ip route add - add new route
+.SS ip route change - change route
+.SS ip route replace - change or add new one
+
 .TP
 .BI to " TYPE PREFIX " (default)
 the destination prefix of the route.  If
@@ -411,10 +401,6 @@ Actual window size is this value multiplied by the MSS of the connection.
 The default value is zero, meaning to use Slow Start value.
 
 .TP
-.BI quickack " BOOL " "(3.11+ only)"
-Enable or disable quick ack for connections to this destination.
-
-.TP
 .BI advmss " NUMBER " "(2.3.15+ only)"
 the MSS ('Maximal Segment Size') to advertise to these
 destinations when establishing TCP connections.  If it is not given,
@@ -516,12 +502,9 @@ to assign (or not to assign) protocol tags.
 .B onlink
 pretend that the nexthop is directly attached to this link,
 even if it does not match any interface prefix.
-.RE
 
-.TP
-ip route delete
-delete route
-.RS
+.SS ip route delete - delete route
+
 .B ip route del
 has the same arguments as
 .BR "ip route add" ,
@@ -535,12 +518,8 @@ verifies that they coincide with the attributes of the route to delete.
 If no route with the given key and attributes was found,
 .B ip route del
 fails.
-.RE
 
-.TP
-ip route show
-list routes
-.RS
+.SS ip route show - list routes
 the command displays the contents of the routing tables or the route(s)
 selected by some criteria.
 
@@ -649,12 +628,8 @@ by
 .TP
 .BI realms " FROMREALM/TOREALM"
 only list routes with these realms.
-.RE
 
-.TP
-ip route flush
-flush routing tables
-.RS
+.SS ip route flush - flush routing tables
 this command flushes routes selected by some criteria.
 
 .sp
@@ -677,12 +652,8 @@ twice,
 .B ip route flush
 also dumps all the deleted routes in the format described in the
 previous subsection.
-.RE
 
-.TP
-ip route get
-get a single route
-.RS
+.SS ip route get - get a single route
 this command gets a single route to a destination and prints its
 contents exactly as the kernel sees it.
 
@@ -736,30 +707,21 @@ however, no packets are actually sent.  With the
 .B iif
 argument, the kernel pretends that a packet arrived from this interface
 and searches for a path to forward the packet.
-.RE
 
-.TP
-ip route save
-save routing table information to stdout
-.RS
-This command behaves like
+.SS ip route save - save routing table information to stdout
+this command behaves like
 .BR "ip route show"
 except that the output is raw data suitable for passing to
 .BR "ip route restore" .
-.RE
 
-.TP
-ip route restore
-restore routing table information from stdin
-.RS
-This command expects to read a data stream as returned from
+.SS ip route restore - restore routing table information from stdin
+this command expects to read a data stream as returned from
 .BR "ip route save" .
 It will attempt to restore the routing table information exactly as
 it was at the time of the save, so any translation of information
 in the stream (such as device indexes) must be done first.  Any existing
 routes are left unchanged.  Any routes specified in the data stream that
 already exist in the table will be ignored.
-.RE
 
 .SH EXAMPLES
 .PP
