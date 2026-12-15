@@ -10,8 +10,7 @@ DATADIR?=$(PREFIX)/share
 DOCDIR?=$(DATADIR)/doc/iproute2
 MANDIR?=$(DATADIR)/man
 ARPDDIR?=/var/lib/arpd
-# AVM: prefix path with = to mean "$SYSROOT/usr/include"
-KERNEL_INCLUDE?==/usr/include
+KERNEL_INCLUDE?=/usr/include
 BASH_COMPDIR?=$(DATADIR)/bash-completion/completions
 
 # Path to db_185.h include
@@ -44,13 +43,9 @@ DEFINES += -D_FILE_OFFSET_BITS=64 -D_LARGEFILE_SOURCE -D_LARGEFILE64_SOURCE
 CCOPTS = -O2 $(EXTRA_INCLUDE_FLAGS)
 WFLAGS := -Wall -Wstrict-prototypes  -Wmissing-prototypes
 WFLAGS += -Wmissing-declarations -Wold-style-definition -Wformat=2
-# AVM: a bit too much!
-WFLAGS += -Wno-unused-parameter -Wno-sign-compare
 
-# AVM - add more flags for compiler and linker
-#     - use -idirafter so that kernel headers in sysroot take precedence
-CCOPTS += -idirafter../include
-CFLAGS := $(DEFAULT_CFLAGS_SRC) $(WFLAGS) $(CCOPTS)  $(DEFINES) $(CFLAGS)
+#AVM add more flags for compiler and linker
+CFLAGS := $(DEFAULT_CFLAGS_SRC) $(WFLAGS) $(CCOPTS) -I../include $(DEFINES) $(CFLAGS) -Wno-unused-parameter
 LDFLAGS = $(DEFAULT_LDFLAGS_APPL)
 YACCFLAGS = -d -t -v
 
