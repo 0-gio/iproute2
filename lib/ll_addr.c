@@ -29,7 +29,7 @@
 #include "utils.h"
 
 
-const char *ll_addr_n2a(const unsigned char *addr, int alen, int type, char *buf, int blen)
+const char *ll_addr_n2a(unsigned char *addr, int alen, int type, char *buf, int blen)
 {
 	int i;
 	int l;
@@ -37,9 +37,6 @@ const char *ll_addr_n2a(const unsigned char *addr, int alen, int type, char *buf
 	if (alen == 4 &&
 	    (type == ARPHRD_TUNNEL || type == ARPHRD_SIT || type == ARPHRD_IPGRE)) {
 		return inet_ntop(AF_INET, addr, buf, blen);
-	}
-	if (alen == 16 && type == ARPHRD_TUNNEL6) {
-		return inet_ntop(AF_INET6, addr, buf, blen);
 	}
 	l = 0;
 	for (i=0; i<alen; i++) {
@@ -57,7 +54,7 @@ const char *ll_addr_n2a(const unsigned char *addr, int alen, int type, char *buf
 }
 
 /*NB: lladdr is char * (rather than u8 *) because sa_data is char * (1003.1g) */
-int ll_addr_a2n(char *lladdr, int len, const char *arg)
+int ll_addr_a2n(char *lladdr, int len, char *arg)
 {
 	if (strchr(arg, '.')) {
 		inet_prefix pfx;
