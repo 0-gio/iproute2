@@ -18,6 +18,7 @@
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <string.h>
+#include <dlfcn.h>
 #include <errno.h>
 
 #include "m_ematch.h"
@@ -32,18 +33,19 @@ static void meta_print_usage(FILE *fd)
 	    "where: OBJECT  := { META_ID | VALUE }\n" \
 	    "       META_ID := id [ shift SHIFT ] [ mask MASK ]\n" \
 	    "\n" \
-	    "Example: meta(nf_mark gt 24)\n" \
-	    "         meta(indev shift 1 eq \"ppp\")\n" \
+	    "Example: meta(nfmark gt 24)\n" \
+	    "         meta(indev shift 1 eq \"ppp\"\n" \
 	    "         meta(tcindex mask 0xf0 eq 0xf0)\n" \
+	    "         meta(dev eq indev)\n" \
 	    "\n" \
 	    "For a list of meta identifiers, use meta(list).\n");
 }
 
 struct meta_entry {
 	int		id;
-	char *kind;
-	char *mask;
-	char *desc;
+	char *		kind;
+	char *		mask;
+	char *		desc;
 } meta_table[] = {
 #define TCF_META_ID_SECTION 0
 #define __A(id, name, mask, desc) { TCF_META_ID_##id, name, mask, desc }
@@ -87,7 +89,6 @@ struct meta_entry {
 				"Routing ClassID (cls_route)"),
 	__A(RTIIF,		"rt_iif",	"i",
 				"Incoming interface index"),
-	__A(VLAN_TAG,		"vlan",		"i",	"Vlan tag"),
 
 	__A(SECTION,		"Sockets", "", ""),
 	__A(SK_FAMILY,		"sk_family",	"i",	"Address family"),
@@ -102,7 +103,7 @@ struct meta_entry {
 	__A(SK_RMEM_ALLOC,	"sk_rmem",	"i",	"RMEM"),
 	__A(SK_WMEM_ALLOC,	"sk_wmem",	"i",	"WMEM"),
 	__A(SK_OMEM_ALLOC,	"sk_omem",	"i",	"OMEM"),
-	__A(SK_WMEM_QUEUED,	"sk_wmem_queue", "i",	"WMEM queue"),
+	__A(SK_WMEM_QUEUED,	"sk_wmem_queue","i",	"WMEM queue"),
 	__A(SK_SND_QLEN,	"sk_snd_queue",	"i",	"Send queue length"),
 	__A(SK_RCV_QLEN,	"sk_rcv_queue",	"i",	"Receive queue length"),
 	__A(SK_ERR_QLEN,	"sk_err_queue",	"i",	"Error queue length"),
@@ -122,26 +123,26 @@ static inline int map_type(char k)
 	return INT_MAX;
 }
 
-static struct meta_entry *lookup_meta_entry(struct bstr *kind)
+static struct meta_entry * lookup_meta_entry(struct bstr *kind)
 {
 	int i;
 
-	for (i = 0; i < ARRAY_SIZE(meta_table); i++)
+	for (i = 0; i < (sizeof(meta_table)/sizeof(meta_table[0])); i++)
 		if (!bstrcmp(kind, meta_table[i].kind) &&
 		    meta_table[i].id != 0)
 			return &meta_table[i];
-
+	
 	return NULL;
 }
 
-static struct meta_entry *lookup_meta_entry_byid(int id)
+static struct meta_entry * lookup_meta_entry_byid(int id)
 {
 	int i;
 
-	for (i = 0; i < ARRAY_SIZE(meta_table); i++)
+	for (i = 0; i < (sizeof(meta_table)/sizeof(meta_table[0])); i++)
 		if (meta_table[i].id == id)
 			return &meta_table[i];
-
+	
 	return NULL;
 }
 
@@ -159,7 +160,6 @@ static inline void dump_value(struct nlmsghdr *n, int tlv, unsigned long val,
 		case TCF_META_TYPE_VAR:
 			if (TCF_META_ID(hdr->kind) == TCF_META_ID_VALUE) {
 				struct bstr *a = (struct bstr *) val;
-
 				addattr_l(n, MAX_MSG, tlv, a->data, a->len);
 			}
 			break;
@@ -171,12 +171,12 @@ static inline int is_compatible(struct tcf_meta_val *what,
 {
 	char *p;
 	struct meta_entry *entry;
-
+	
 	entry = lookup_meta_entry_byid(TCF_META_ID(what->kind));
 
 	if (entry == NULL)
 		return 0;
-
+	
 	for (p = entry->mask; p; p++)
 		if (map_type(*p) == TCF_META_TYPE(needed->kind))
 			return 1;
@@ -193,7 +193,7 @@ static void list_meta_ids(FILE *fd)
 	    "  ID               Type       Description\n" \
 	    "--------------------------------------------------------");
 
-	for (i = 0; i < ARRAY_SIZE(meta_table); i++) {
+	for (i = 0; i < (sizeof(meta_table)/sizeof(meta_table[0])); i++) {
 		if (meta_table[i].id == TCF_META_ID_SECTION) {
 			fprintf(fd, "\n%s:\n", meta_table[i].kind);
 		} else {
@@ -232,7 +232,7 @@ static void list_meta_ids(FILE *fd)
 #define PARSE_FAILURE ((void *) (-1))
 
 #define PARSE_ERR(CARG, FMT, ARGS...) \
-	em_parse_error(EINVAL, args, CARG, &meta_ematch_util, FMT, ##ARGS)
+	em_parse_error(EINVAL, args, CARG, &meta_ematch_util, FMT ,##ARGS)
 
 static inline int can_adopt(struct tcf_meta_val *val)
 {
@@ -244,7 +244,7 @@ static inline int overwrite_type(struct tcf_meta_val *src,
 {
 	return (TCF_META_TYPE(dst->kind) << 12) | TCF_META_ID(src->kind);
 }
-
+	
 
 static inline struct bstr *
 parse_object(struct bstr *args, struct bstr *arg, struct tcf_meta_val *obj,
@@ -262,7 +262,7 @@ parse_object(struct bstr *args, struct bstr *arg, struct tcf_meta_val *obj,
 	}
 
 	num = bstrtoul(arg);
-	if (num != ULONG_MAX) {
+	if (num != LONG_MAX) {
 		obj->kind = TCF_META_TYPE_INT << 12;
 		obj->kind |= TCF_META_ID_VALUE;
 		*dst = (unsigned long) num;
@@ -280,7 +280,7 @@ parse_object(struct bstr *args, struct bstr *arg, struct tcf_meta_val *obj,
 
 	if (left) {
 		struct tcf_meta_val *right = obj;
-
+		
 		if (TCF_META_TYPE(right->kind) == TCF_META_TYPE(left->kind))
 			goto compatible;
 
@@ -301,7 +301,7 @@ parse_object(struct bstr *args, struct bstr *arg, struct tcf_meta_val *obj,
 				right->kind = overwrite_type(right, left);
 			else
 				goto not_compatible;
-		} else
+		} else 
 			goto not_compatible;
 	}
 
@@ -309,7 +309,7 @@ compatible:
 
 	a = bstr_next(arg);
 
-	while (a) {
+	while(a) {
 		if (!bstrcmp(a, "shift")) {
 			unsigned long shift;
 
@@ -318,9 +318,9 @@ compatible:
 				return PARSE_FAILURE;
 			}
 			a = bstr_next(a);
-
+			
 			shift = bstrtoul(a);
-			if (shift == ULONG_MAX) {
+			if (shift == LONG_MAX) {
 				PARSE_ERR(a, "meta: invalid shift, must " \
 				    "be numeric");
 				return PARSE_FAILURE;
@@ -336,9 +336,9 @@ compatible:
 				return PARSE_FAILURE;
 			}
 			a = bstr_next(a);
-
+			
 			mask = bstrtoul(a);
-			if (mask == ULONG_MAX) {
+			if (mask == LONG_MAX) {
 				PARSE_ERR(a, "meta: invalid mask, must be " \
 				    "numeric");
 				return PARSE_FAILURE;
@@ -361,8 +361,10 @@ static int meta_parse_eopt(struct nlmsghdr *n, struct tcf_ematch_hdr *hdr,
 {
 	int opnd;
 	struct bstr *a;
-	struct tcf_meta_hdr meta_hdr = {};
+	struct tcf_meta_hdr meta_hdr;
 	unsigned long lvalue = 0, rvalue = 0;
+
+	memset(&meta_hdr, 0, sizeof(meta_hdr));
 
 	if (args == NULL)
 		return PARSE_ERR(args, "meta: missing arguments");
@@ -398,14 +400,17 @@ static int meta_parse_eopt(struct nlmsghdr *n, struct tcf_ematch_hdr *hdr,
 		return -1;
 	else if (a != NULL)
 		return PARSE_ERR(a, "meta: unexpected trailer");
-
+	
 
 	addraw_l(n, MAX_MSG, hdr, sizeof(*hdr));
 
 	addattr_l(n, MAX_MSG, TCA_EM_META_HDR, &meta_hdr, sizeof(meta_hdr));
 
-	dump_value(n, TCA_EM_META_LVALUE, lvalue, &meta_hdr.left);
-	dump_value(n, TCA_EM_META_RVALUE, rvalue, &meta_hdr.right);
+	if (lvalue)
+		dump_value(n, TCA_EM_META_LVALUE, lvalue, &meta_hdr.left);
+
+	if (rvalue)
+		dump_value(n, TCA_EM_META_RVALUE, rvalue, &meta_hdr.right);
 
 	return 0;
 }
@@ -440,14 +445,14 @@ static inline int print_value(FILE *fd, int type, struct rtattr *rta)
 		return -1;
 	}
 
-	switch (type) {
+	switch(type) {
 		case TCF_META_TYPE_INT:
 			if (RTA_PAYLOAD(rta) < sizeof(__u32)) {
 				fprintf(stderr, "meta int type value TLV " \
 				    "size mismatch.\n");
 				return -1;
 			}
-			fprintf(fd, "%d", rta_getattr_u32(rta));
+			fprintf(fd, "%d", *(__u32 *) RTA_DATA(rta));
 			break;
 
 		case TCF_META_TYPE_VAR:
@@ -483,9 +488,8 @@ static int print_object(FILE *fd, struct tcf_meta_val *obj, struct rtattr *rta)
 				if (RTA_PAYLOAD(rta) < sizeof(__u32))
 					goto size_mismatch;
 
-				if (rta_getattr_u32(rta))
-					fprintf(fd, " mask 0x%08x",
-						rta_getattr_u32(rta));
+				fprintf(fd, " mask 0x%08x",
+				    *(__u32*) RTA_DATA(rta));
 			}
 			break;
 	}
