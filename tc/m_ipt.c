@@ -10,6 +10,7 @@
  * Authors:  J Hadi Salim (hadi@cyberus.ca)
  */
 
+#include <sys/types.h>
 #include <syslog.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -618,4 +619,3 @@ struct action_util ipt_action_util = {
         .parse_aopt = parse_ipt,
         .print_aopt = print_ipt,
 };
-
