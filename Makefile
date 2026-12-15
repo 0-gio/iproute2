@@ -31,12 +31,10 @@ AR = $(CROSS_COMPILE)ar
 HOSTCC = gcc
 DEFINES += -D_GNU_SOURCE
 CCOPTS = -O2 $(EXTRA_INCLUDE_FLAGS)
-WFLAGS := -Wall -Wstrict-prototypes -Wmissing-prototypes
+WFLAGS := -Wall -Wstrict-prototypes -Werror -Wmissing-prototypes
 WFLAGS += -Wmissing-declarations -Wold-style-definition
 
-#AVM add more flags for compiler and linker
-CFLAGS  = $(DEFAULT_CFLAGS_SRC) $(WFLAGS) $(CCOPTS) -I../include $(DEFINES)
-LDFLAGS = $(DEFAULT_LDFLAGS_APPL)
+CFLAGS = $(WFLAGS) $(CCOPTS) -I../include $(DEFINES)
 YACCFLAGS = -d -t -v
 
 SUBDIRS=lib ip tc bridge #misc netem genl man

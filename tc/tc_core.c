@@ -131,7 +131,6 @@ int tc_calc_rtable(struct tc_ratespec *r, __u32 *rtab,
 
 	r->cell_align=-1; // Due to the sz calc
 	r->cell_log=cell_log;
-	r->linklayer = (linklayer & TC_LINKLAYER_MASK);
 	return cell_log;
 }
 
