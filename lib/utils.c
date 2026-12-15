@@ -8,6 +8,10 @@
  *
  * Authors:	Alexey Kuznetsov, <kuznet@ms2.inr.ac.ru>
  *
+ *
+ * Changes:
+ *
+ * Rani Assaf <rani@magic.metawire.com> 980929:	resolve addresses
  */
 
 #include <stdio.h>
@@ -93,13 +97,14 @@ int get_unsigned(unsigned *val, const char *arg, int base)
 }
 
 /*
- * get_time_rtt is "translated" from a similar routine "get_time" in
- * tc_util.c.  We don't use the exact same routine because tc passes
- * microseconds to the kernel and the callers of get_time_rtt want to
- * pass milliseconds (standard unit for rtt values since 2.6.27), and
- * have a different assumption for the units of a "raw" number.
+ * get_jiffies is "translated" from a similar routine "get_time" in
+ * tc_util.c.  we don't use the exact same routine because tc passes
+ * microseconds to the kernel and the callers of get_jiffies want 
+ * to pass jiffies, and have a different assumption for the units of
+ * a "raw" number.
  */
-int get_time_rtt(unsigned *val, const char *arg, int *raw)
+
+int get_jiffies(unsigned *jiffies, const char *arg, int base, int *raw)
 {
 	double t;
 	unsigned long res;
@@ -111,22 +116,35 @@ int get_time_rtt(unsigned *val, const char *arg, int *raw)
 			return -1;
 	}
 	else {
-		res = strtoul(arg, &p, 0);
+		res = strtoul(arg,&p,base);
 		if (res > UINT_MAX)
 			return -1;
 		t = (double)res;
 	}
 	if (p == arg)
 		return -1;
+
+	if (__iproute2_hz_internal == 0)
+                __iproute2_hz_internal = __get_hz();
+	
 	*raw = 1;
 
 	if (*p) {
 		*raw = 0;
                 if (strcasecmp(p, "s") == 0 || strcasecmp(p, "sec")==0 ||
                     strcasecmp(p, "secs")==0)
-                        t *= 1000;
+                        t *= __iproute2_hz_internal;
                 else if (strcasecmp(p, "ms") == 0 || strcasecmp(p, "msec")==0 ||
                          strcasecmp(p, "msecs") == 0)
+                        t *= __iproute2_hz_internal/1000.0;
+                else if (strcasecmp(p, "us") == 0 || strcasecmp(p, "usec")==0 ||
+                         strcasecmp(p, "usecs") == 0)
+                        t *= __iproute2_hz_internal/1000000.0;
+                else if (strcasecmp(p, "ns") == 0 || strcasecmp(p, "nsec")==0 ||
+                         strcasecmp(p, "nsecs") == 0)
+                        t *= __iproute2_hz_internal/1000000000.0;
+		else if (strcasecmp(p, "j") == 0 || strcasecmp(p, "hz") == 0 ||
+			 strcasecmp(p,"jiffies") == 0)
 			t *= 1.0; /* allow suffix, do nothing */
                 else
                         return -1;
@@ -134,9 +152,9 @@ int get_time_rtt(unsigned *val, const char *arg, int *raw)
 
 	/* emulate ceil() without having to bring-in -lm and always be >= 1 */
 
-	*val = t;
-	if (*val < t)
-		*val += 1;
+	*jiffies = t;
+	if (*jiffies < t)
+		*jiffies += 1;
 	
         return 0;
 
@@ -226,39 +244,12 @@ int get_s8(__s8 *val, const char *arg, int base)
 	return 0;
 }
 
-/* This uses a non-standard parsing (ie not inet_aton, or inet_pton)
- * because of legacy choice to parse 10.8 as 10.8.0.0 not 10.0.0.8
- */
-static int get_addr_ipv4(__u8 *ap, const char *cp)
-{
-	int i;
-
-	for (i = 0; i < 4; i++) {
-		unsigned long n;
-		char *endp;
-		
-		n = strtoul(cp, &endp, 0);
-		if (n > 255)
-			return -1;	/* bogus network value */
-
-		if (endp == cp) /* no digits */
-			return -1;
-
-		ap[i] = n;
-
-		if (*endp == '\0')
-			break;
-
-		if (i == 3 || *endp != '.')
-			return -1; 	/* extra characters */
-		cp = endp + 1;
-	}
-
-	return 1;
-}
-
 int get_addr_1(inet_prefix *addr, const char *name, int family)
 {
+	const char *cp;
+	unsigned char *ap = (unsigned char*)addr->data;
+	int i;
+
 	memset(addr, 0, sizeof(*addr));
 
 	if (strcmp(name, "default") == 0 ||
@@ -297,12 +288,17 @@ int get_addr_1(inet_prefix *addr, const char *name, int family)
 	addr->family = AF_INET;
 	if (family != AF_UNSPEC && family != AF_INET)
 		return -1;
-
-	if (get_addr_ipv4((__u8 *)addr->data, name) <= 0)
-		return -1;
-
 	addr->bytelen = 4;
 	addr->bitlen = -1;
+	for (cp=name, i=0; *cp; cp++) {
+		if (*cp <= '9' && *cp >= '0') {
+			ap[i] = 10*ap[i] + (*cp-'0');
+			continue;
+		}
+		if (*cp == '.' && ++i <= 3)
+			continue;
+		return -1;
+	}
 	return 0;
 }
 
@@ -522,14 +518,13 @@ const char *rt_addr_n2a(int af, int len, const void *addr, char *buf, int buflen
 struct namerec
 {
 	struct namerec *next;
-	const char *name;
 	inet_prefix addr;
+	char	    *name;
 };
 
-#define NHASH 257
-static struct namerec *nht[NHASH];
+static struct namerec *nht[256];
 
-static const char *resolve_address(const void *addr, int len, int af)
+char *resolve_address(const char *addr, int len, int af)
 {
 	struct namerec *n;
 	struct hostent *h_ent;
@@ -544,7 +539,7 @@ static const char *resolve_address(const void *addr, int len, int af)
 		len = 4;
 	}
 
-	hash = *(__u32 *)(addr + len - 4) % NHASH;
+	hash = addr[len-1] ^ addr[len-2] ^ addr[len-3] ^ addr[len-4];
 
 	for (n = nht[hash]; n; n = n->next) {
 		if (n->addr.family == af &&
@@ -578,8 +573,7 @@ const char *format_host(int af, int len, const void *addr,
 {
 #ifdef RESOLVE_HOSTNAMES
 	if (resolve_hosts) {
-		const char *n;
-
+		char *n;
 		if (len <= 0) {
 			switch (af) {
 			case AF_INET:
@@ -700,7 +694,7 @@ ssize_t getcmdline(char **linep, size_t *lenp, FILE *in)
 	while ((cp = strstr(*linep, "\\\n")) != NULL) {
 		char *line1 = NULL;
 		size_t len1 = 0;
-		ssize_t cc1;
+		size_t cc1;
 
 		if ((cc1 = getline(&line1, &len1, in)) < 0) {
 			fprintf(stderr, "Missing continuation line\n");

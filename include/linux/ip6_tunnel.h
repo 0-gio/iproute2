@@ -1,7 +1,9 @@
+/*
+ * $Id: ip6_tunnel.h,v 1.1.1.1 2008-01-29 02:01:40 steven Exp $
+ */
+
 #ifndef _IP6_TUNNEL_H
 #define _IP6_TUNNEL_H
-
-#include <linux/types.h>
 
 #define IPV6_TLV_TNL_ENCAP_LIMIT 4
 #define IPV6_DEFAULT_TNL_ENCAP_LIMIT 4
