@@ -166,7 +166,7 @@ static int print_simple(struct action_util *au, FILE *f, struct rtattr *arg)
 	char *simpdata;
 
 	if (arg == NULL)
-		return 0;
+		return -1;
 
 	parse_rtattr_nested(tb, TCA_DEF_MAX, arg);
 
@@ -194,7 +194,7 @@ static int print_simple(struct action_util *au, FILE *f, struct rtattr *arg)
 			print_tm(f, tm);
 		}
 	}
-	print_nl();
+	fprintf(f, "\n");
 
 	return 0;
 }

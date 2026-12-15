@@ -18,6 +18,7 @@
 #include <errno.h>
 #include <time.h>
 #include <sys/time.h>
+#include <fnmatch.h>
 #include <sys/file.h>
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -30,7 +31,7 @@
 
 #include "rt_names.h"
 
-#include "version.h"
+#include <SNAPSHOT.h>
 
 int reset_history;
 int ignore_history;
@@ -463,7 +464,7 @@ int main(int argc, char *argv[])
 			break;
 		case 'v':
 		case 'V':
-			printf("rtacct utility, iproute2-%s\n", version);
+			printf("rtacct utility, iproute2-ss%s\n", SNAPSHOT);
 			exit(0);
 		case 'M':
 			/* Some secret undocumented option, nobody

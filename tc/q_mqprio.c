@@ -48,7 +48,6 @@ static int mqprio_parse_opt(struct qdisc_util *qu, int argc,
 	__u64 max_rate64[TC_QOPT_MAX_QUEUE] = {0};
 	__u16 shaper = TC_MQPRIO_SHAPER_DCB;
 	__u16 mode = TC_MQPRIO_MODE_DCB;
-	int cnt_off_pairs = 0;
 	struct rtattr *tail;
 	__u32 flags = 0;
 
@@ -95,7 +94,6 @@ static int mqprio_parse_opt(struct qdisc_util *qu, int argc,
 				}
 				free(tmp);
 				idx++;
-				cnt_off_pairs++;
 			}
 		} else if (strcmp(*argv, "hw") == 0) {
 			NEXT_ARG();
@@ -175,12 +173,6 @@ static int mqprio_parse_opt(struct qdisc_util *qu, int argc,
 		argc--; argv++;
 	}
 
-	if (cnt_off_pairs > opt.num_tc) {
-		fprintf(stderr, "queues count/offset pair count %d can not be higher than given num_tc %d\n",
-			cnt_off_pairs, opt.num_tc);
-		return -1;
-	}
-
 	tail = NLMSG_TAIL(n);
 	addattr_l(n, 1024, TCA_OPTIONS, &opt, sizeof(opt));
 
@@ -230,6 +222,8 @@ static int mqprio_print_opt(struct qdisc_util *qu, FILE *f, struct rtattr *opt)
 	__u64 max_rate64[TC_QOPT_MAX_QUEUE] = {0};
 	int len;
 
+	SPRINT_BUF(b1);
+
 	if (opt == NULL)
 		return 0;
 
@@ -241,19 +235,13 @@ static int mqprio_print_opt(struct qdisc_util *qu, FILE *f, struct rtattr *opt)
 
 	qopt = RTA_DATA(opt);
 
-	print_uint(PRINT_ANY, "tc", "tc %u ", qopt->num_tc);
-	open_json_array(PRINT_ANY, is_json_context() ? "map" : "map ");
+	fprintf(f, " tc %u map ", qopt->num_tc);
 	for (i = 0; i <= TC_PRIO_MAX; i++)
-		print_uint(PRINT_ANY, NULL, "%u ", qopt->prio_tc_map[i]);
-	close_json_array(PRINT_ANY, "");
-	open_json_array(PRINT_ANY, is_json_context() ? "queues" : "\n             queues:");
-	for (i = 0; i < qopt->num_tc; i++) {
-		open_json_array(PRINT_JSON, NULL);
-		print_uint(PRINT_ANY, NULL, "(%u:", qopt->offset[i]);
-		print_uint(PRINT_ANY, NULL, "%u) ", qopt->offset[i] + qopt->count[i] - 1);
-		close_json_array(PRINT_JSON, NULL);
-	}
-	close_json_array(PRINT_ANY, "");
+		fprintf(f, "%u ", qopt->prio_tc_map[i]);
+	fprintf(f, "\n             queues:");
+	for (i = 0; i < qopt->num_tc; i++)
+		fprintf(f, "(%u:%u) ", qopt->offset[i],
+			qopt->offset[i] + qopt->count[i] - 1);
 
 	if (len > 0) {
 		struct rtattr *tb[TCA_MQPRIO_MAX + 1];
@@ -266,18 +254,18 @@ static int mqprio_print_opt(struct qdisc_util *qu, FILE *f, struct rtattr *opt)
 			__u16 *mode = RTA_DATA(tb[TCA_MQPRIO_MODE]);
 
 			if (*mode == TC_MQPRIO_MODE_CHANNEL)
-				print_string(PRINT_ANY, "mode", "\n             mode:%s", "channel");
+				fprintf(f, "\n             mode:channel");
 		} else {
-			print_string(PRINT_ANY, "mode", "\n             mode:%s", "dcb");
+			fprintf(f, "\n             mode:dcb");
 		}
 
 		if (tb[TCA_MQPRIO_SHAPER]) {
 			__u16 *shaper = RTA_DATA(tb[TCA_MQPRIO_SHAPER]);
 
 			if (*shaper == TC_MQPRIO_SHAPER_BW_RATE)
-				print_string(PRINT_ANY, "shaper", "\n             shaper:%s", "bw_rlimit");
+				fprintf(f, "\n             shaper:bw_rlimit");
 		} else {
-			print_string(PRINT_ANY, "shaper", "\n             shaper:%s", "dcb");
+			fprintf(f, "\n             shaper:dcb");
 		}
 
 		if (tb[TCA_MQPRIO_MIN_RATE64]) {
@@ -291,10 +279,9 @@ static int mqprio_print_opt(struct qdisc_util *qu, FILE *f, struct rtattr *opt)
 					return -1;
 				*(min++) = rta_getattr_u64(r);
 			}
-			open_json_array(PRINT_ANY, is_json_context() ? "min_rate" : "	min_rate:");
+			fprintf(f, "	min_rate:");
 			for (i = 0; i < qopt->num_tc; i++)
-				tc_print_rate(PRINT_ANY, NULL, "%s ", min_rate64[i]);
-			close_json_array(PRINT_ANY, "");
+				fprintf(f, "%s ", sprint_rate(min_rate64[i], b1));
 		}
 
 		if (tb[TCA_MQPRIO_MAX_RATE64]) {
@@ -308,10 +295,9 @@ static int mqprio_print_opt(struct qdisc_util *qu, FILE *f, struct rtattr *opt)
 					return -1;
 				*(max++) = rta_getattr_u64(r);
 			}
-			open_json_array(PRINT_ANY, is_json_context() ? "max_rate" : "	max_rate:");
+			fprintf(f, "	max_rate:");
 			for (i = 0; i < qopt->num_tc; i++)
-				tc_print_rate(PRINT_ANY, NULL, "%s ", max_rate64[i]);
-			close_json_array(PRINT_ANY, "");
+				fprintf(f, "%s ", sprint_rate(max_rate64[i], b1));
 		}
 	}
 	return 0;
