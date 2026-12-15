@@ -1,7 +1,6 @@
-# SPDX-License-Identifier: GPL-2.0
 GENLOBJ=genl.o
 
-include ../config.mk
+include ../Config
 SHARED_LIBS ?= y
 
 CFLAGS += -fno-strict-aliasing
@@ -21,7 +20,6 @@ endif
 all: genl
 
 genl: $(GENLOBJ) $(LIBNETLINK) $(LIBUTIL) $(GENLLIB)
-	$(QUIET_LINK)$(CC) $^ $(LDFLAGS) $(LDLIBS) -o $@
 
 install: all
 	install -m 0755 genl $(DESTDIR)$(SBINDIR)

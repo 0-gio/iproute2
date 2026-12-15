@@ -13,9 +13,11 @@
 #include <string.h>
 #include <errno.h>
 
+#include <libmnl/libmnl.h>
+
 #include "cmdl.h"
 
-static const struct cmd *find_cmd(const struct cmd *cmds, char *str)
+const struct cmd *find_cmd(const struct cmd *cmds, char *str)
 {
 	const struct cmd *c;
 	const struct cmd *match = NULL;
@@ -31,7 +33,7 @@ static const struct cmd *find_cmd(const struct cmd *cmds, char *str)
 	return match;
 }
 
-struct opt *find_opt(struct opt *opts, char *str)
+static struct opt *find_opt(struct opt *opts, char *str)
 {
 	struct opt *o;
 	struct opt *match = NULL;
@@ -60,11 +62,6 @@ struct opt *get_opt(struct opt *opts, char *key)
 	return NULL;
 }
 
-bool has_opt(struct opt *opts, char *key)
-{
-	return get_opt(opts, key) ? true : false;
-}
-
 char *shift_cmdl(struct cmdl *cmdl)
 {
 	int next;
@@ -83,7 +80,7 @@ int parse_opts(struct opt *opts, struct cmdl *cmdl)
 	int i;
 	int cnt = 0;
 
-	for (i = cmdl->optind; i < cmdl->argc; i++) {
+	for (i = cmdl->optind; i < cmdl->argc; i += 2) {
 		struct opt *o;
 
 		o = find_opt(opts, cmdl->argv[i]);
@@ -92,13 +89,9 @@ int parse_opts(struct opt *opts, struct cmdl *cmdl)
 					cmdl->argv[i]);
 			return -EINVAL;
 		}
-		if (o->flag & OPT_KEYVAL) {
-			cmdl->optind++;
-			i++;
-		}
 		cnt++;
-		o->val = cmdl->argv[i];
-		cmdl->optind++;
+		o->val = cmdl->argv[i + 1];
+		cmdl->optind += 2;
 	}
 
 	return cnt;

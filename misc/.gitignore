@@ -1,7 +1,7 @@
 arpd
 ifstat
 ss
-ssfilter.tab.c
+ssfilter.c
 nstat
 lnstat
 rtacct
