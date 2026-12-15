@@ -23,38 +23,36 @@ static const enum bpf_prog_type bpf_type = BPF_PROG_TYPE_SCHED_CLS;
 
 static void explain(void)
 {
-	fprintf(stderr,
-		"Usage: ... bpf ...\n"
-		"\n"
-		"BPF use case:\n"
-		" bytecode BPF_BYTECODE\n"
-		" bytecode-file FILE\n"
-		"\n"
-		"eBPF use case:\n"
-		" object-file FILE [ section CLS_NAME ] [ export UDS_FILE ]"
-		" [ verbose ] [ direct-action ] [ skip_hw | skip_sw ]\n"
-		" object-pinned FILE [ direct-action ] [ skip_hw | skip_sw ]\n"
-		"\n"
-		"Common remaining options:\n"
-		" [ action ACTION_SPEC ]\n"
-		" [ classid CLASSID ]\n"
-		"\n"
-		"Where BPF_BYTECODE := \'s,c t f k,c t f k,c t f k,...\'\n"
-		"c,t,f,k and s are decimals; s denotes number of 4-tuples\n"
-		"\n"
-		"Where FILE points to a file containing the BPF_BYTECODE string,\n"
-		"an ELF file containing eBPF map definitions and bytecode, or a\n"
-		"pinned eBPF program.\n"
-		"\n"
-		"Where CLS_NAME refers to the section name containing the\n"
-		"classifier (default \'%s\').\n"
-		"\n"
-		"Where UDS_FILE points to a unix domain socket file in order\n"
-		"to hand off control of all created eBPF maps to an agent.\n"
-		"\n"
-		"ACTION_SPEC := ... look at individual actions\n"
-		"NOTE: CLASSID is parsed as hexadecimal input.\n",
-		bpf_prog_to_default_section(bpf_type));
+	fprintf(stderr, "Usage: ... bpf ...\n");
+	fprintf(stderr, "\n");
+	fprintf(stderr, "BPF use case:\n");
+	fprintf(stderr, " bytecode BPF_BYTECODE\n");
+	fprintf(stderr, " bytecode-file FILE\n");
+	fprintf(stderr, "\n");
+	fprintf(stderr, "eBPF use case:\n");
+	fprintf(stderr, " object-file FILE [ section CLS_NAME ] [ export UDS_FILE ]");
+	fprintf(stderr, " [ verbose ] [ direct-action ] [ skip_hw | skip_sw ]\n");
+	fprintf(stderr, " object-pinned FILE [ direct-action ] [ skip_hw | skip_sw ]\n");
+	fprintf(stderr, "\n");
+	fprintf(stderr, "Common remaining options:\n");
+	fprintf(stderr, " [ action ACTION_SPEC ]\n");
+	fprintf(stderr, " [ classid CLASSID ]\n");
+	fprintf(stderr, "\n");
+	fprintf(stderr, "Where BPF_BYTECODE := \'s,c t f k,c t f k,c t f k,...\'\n");
+	fprintf(stderr, "c,t,f,k and s are decimals; s denotes number of 4-tuples\n");
+	fprintf(stderr, "\n");
+	fprintf(stderr, "Where FILE points to a file containing the BPF_BYTECODE string,\n");
+	fprintf(stderr, "an ELF file containing eBPF map definitions and bytecode, or a\n");
+	fprintf(stderr, "pinned eBPF program.\n");
+	fprintf(stderr, "\n");
+	fprintf(stderr, "Where CLS_NAME refers to the section name containing the\n");
+	fprintf(stderr, "classifier (default \'%s\').\n", bpf_prog_to_default_section(bpf_type));
+	fprintf(stderr, "\n");
+	fprintf(stderr, "Where UDS_FILE points to a unix domain socket file in order\n");
+	fprintf(stderr, "to hand off control of all created eBPF maps to an agent.\n");
+	fprintf(stderr, "\n");
+	fprintf(stderr, "ACTION_SPEC := ... look at individual actions\n");
+	fprintf(stderr, "NOTE: CLASSID is parsed as hexadecimal input.\n");
 }
 
 static void bpf_cbpf_cb(void *nl, const struct sock_filter *ops, int ops_len)
@@ -203,24 +201,22 @@ static int bpf_print_opt(struct filter_util *qu, FILE *f,
 	parse_rtattr_nested(tb, TCA_BPF_MAX, opt);
 
 	if (handle)
-		print_0xhex(PRINT_ANY, "handle", "handle %#llx ", handle);
+		fprintf(f, "handle 0x%x ", handle);
 
 	if (tb[TCA_BPF_CLASSID]) {
 		SPRINT_BUF(b1);
-		print_string(PRINT_ANY, "flowid", "flowid %s ",
+		fprintf(f, "flowid %s ",
 			sprint_tc_classid(rta_getattr_u32(tb[TCA_BPF_CLASSID]), b1));
 	}
 
 	if (tb[TCA_BPF_NAME])
-		print_string(PRINT_ANY, "bpf_name", "%s ",
-			     rta_getattr_str(tb[TCA_BPF_NAME]));
+		fprintf(f, "%s ", rta_getattr_str(tb[TCA_BPF_NAME]));
 
 	if (tb[TCA_BPF_FLAGS]) {
 		unsigned int flags = rta_getattr_u32(tb[TCA_BPF_FLAGS]);
 
 		if (flags & TCA_BPF_FLAG_ACT_DIRECT)
-			print_bool(PRINT_ANY,
-				   "direct-action", "direct-action ", true);
+			fprintf(f, "direct-action ");
 	}
 
 	if (tb[TCA_BPF_FLAGS_GEN]) {
@@ -228,18 +224,18 @@ static int bpf_print_opt(struct filter_util *qu, FILE *f,
 			rta_getattr_u32(tb[TCA_BPF_FLAGS_GEN]);
 
 		if (flags & TCA_CLS_FLAGS_SKIP_HW)
-			print_bool(PRINT_ANY, "skip_hw", "skip_hw ", true);
+			fprintf(f, "skip_hw ");
 		if (flags & TCA_CLS_FLAGS_SKIP_SW)
-			print_bool(PRINT_ANY, "skip_sw", "skip_sw ", true);
+			fprintf(f, "skip_sw ");
+
 		if (flags & TCA_CLS_FLAGS_IN_HW)
-			print_bool(PRINT_ANY, "in_hw", "in_hw ", true);
+			fprintf(f, "in_hw ");
 		else if (flags & TCA_CLS_FLAGS_NOT_IN_HW)
-			print_bool(PRINT_ANY,
-				   "not_in_hw", "not_in_hw ", true);
+			fprintf(f, "not_in_hw ");
 	}
 
 	if (tb[TCA_BPF_OPS] && tb[TCA_BPF_OPS_LEN])
-		bpf_print_ops(tb[TCA_BPF_OPS],
+		bpf_print_ops(f, tb[TCA_BPF_OPS],
 			      rta_getattr_u16(tb[TCA_BPF_OPS_LEN]));
 
 	if (tb[TCA_BPF_ID])
@@ -247,13 +243,14 @@ static int bpf_print_opt(struct filter_util *qu, FILE *f,
 	if (!dump_ok && tb[TCA_BPF_TAG]) {
 		SPRINT_BUF(b);
 
-		print_string(PRINT_ANY, "tag", "tag %s ",
-			     hexstring_n2a(RTA_DATA(tb[TCA_BPF_TAG]),
-			     RTA_PAYLOAD(tb[TCA_BPF_TAG]), b, sizeof(b)));
+		fprintf(f, "tag %s ",
+			hexstring_n2a(RTA_DATA(tb[TCA_BPF_TAG]),
+				      RTA_PAYLOAD(tb[TCA_BPF_TAG]),
+				      b, sizeof(b)));
 	}
 
 	if (tb[TCA_BPF_POLICE]) {
-		print_nl();
+		fprintf(f, "\n");
 		tc_print_police(f, tb[TCA_BPF_POLICE]);
 	}
 

@@ -45,10 +45,6 @@ int timestamp_short;
 int pretty;
 const char *_SL_ = "\n";
 
-static int af_byte_len(int af);
-static void print_time(char *buf, int len, __u32 time);
-static void print_time64(char *buf, int len, __s64 time);
-
 int read_prop(const char *dev, char *prop, long *value)
 {
 	char fname[128], buf[80], *endp, *nl;
@@ -99,6 +95,22 @@ int read_prop(const char *dev, char *prop, long *value)
 out:
 	fprintf(stderr, "Failed to parse %s\n", fname);
 	return -1;
+}
+
+/* Parse a percent e.g: '30%'
+ * return: 0 = ok, -1 = error, 1 = out of range
+ */
+int parse_percent(double *val, const char *str)
+{
+	char *p;
+
+	*val = strtod(str, &p) / 100.;
+	if (*val == HUGE_VALF || *val == HUGE_VALL)
+		return 1;
+	if (*p && strcmp(p, "%"))
+		return -1;
+
+	return 0;
 }
 
 int get_hex(char c)
@@ -168,7 +180,7 @@ static int get_netmask(unsigned int *val, const char *arg, int base)
 	if (!get_unsigned(val, arg, base))
 		return 0;
 
-	/* try converting dotted quad to CIDR */
+	/* try coverting dotted quad to CIDR */
 	if (!get_addr_1(&addr, arg, AF_INET) && addr.family == AF_INET) {
 		int b = mask2bits(addr.data[0]);
 
@@ -372,27 +384,6 @@ int get_u8(__u8 *val, const char *arg, int base)
 	return 0;
 }
 
-int get_s64(__s64 *val, const char *arg, int base)
-{
-	long long res;
-	char *ptr;
-
-	errno = 0;
-
-	if (!arg || !*arg)
-		return -1;
-	res = strtoll(arg, &ptr, base);
-	if (!ptr || ptr == arg || *ptr)
-		return -1;
-	if ((res == LLONG_MIN || res == LLONG_MAX) && errno == ERANGE)
-		return -1;
-	if (res > INT64_MAX || res < INT64_MIN)
-		return -1;
-
-	*val = res;
-	return 0;
-}
-
 int get_s32(__s32 *val, const char *arg, int base)
 {
 	long res;
@@ -410,6 +401,43 @@ int get_s32(__s32 *val, const char *arg, int base)
 	if (res > INT32_MAX || res < INT32_MIN)
 		return -1;
 
+	*val = res;
+	return 0;
+}
+
+int get_s16(__s16 *val, const char *arg, int base)
+{
+	long res;
+	char *ptr;
+
+	if (!arg || !*arg)
+		return -1;
+	res = strtol(arg, &ptr, base);
+	if (!ptr || ptr == arg || *ptr)
+		return -1;
+	if ((res == LONG_MIN || res == LONG_MAX) && errno == ERANGE)
+		return -1;
+	if (res > 0x7FFF || res < -0x8000)
+		return -1;
+
+	*val = res;
+	return 0;
+}
+
+int get_s8(__s8 *val, const char *arg, int base)
+{
+	long res;
+	char *ptr;
+
+	if (!arg || !*arg)
+		return -1;
+	res = strtol(arg, &ptr, base);
+	if (!ptr || ptr == arg || *ptr)
+		return -1;
+	if ((res == LONG_MIN || res == LONG_MAX) && errno == ERANGE)
+		return -1;
+	if (res > 0x7F || res < -0x80)
+		return -1;
 	*val = res;
 	return 0;
 }
@@ -540,7 +568,7 @@ static int __get_addr_1(inet_prefix *addr, const char *name, int family)
 	memset(addr, 0, sizeof(*addr));
 
 	if (strcmp(name, "default") == 0) {
-		if (family == AF_MPLS)
+		if ((family == AF_DECnet) || (family == AF_MPLS))
 			return -1;
 		addr->family = family;
 		addr->bytelen = af_byte_len(addr->family);
@@ -551,7 +579,7 @@ static int __get_addr_1(inet_prefix *addr, const char *name, int family)
 
 	if (strcmp(name, "all") == 0 ||
 	    strcmp(name, "any") == 0) {
-		if (family == AF_MPLS)
+		if ((family == AF_DECnet) || (family == AF_MPLS))
 			return -1;
 		addr->family = family;
 		addr->bytelen = 0;
@@ -580,6 +608,18 @@ static int __get_addr_1(inet_prefix *addr, const char *name, int family)
 		if (inet_pton(AF_INET6, name, addr->data) <= 0)
 			return -1;
 		addr->bytelen = 16;
+		addr->bitlen = -1;
+		return 0;
+	}
+
+	if (family == AF_DECnet) {
+		struct dn_naddr dna;
+
+		addr->family = AF_DECnet;
+		if (dnet_pton(AF_DECnet, name, &dna) <= 0)
+			return -1;
+		memcpy(addr->data, dna.a_addr, 2);
+		addr->bytelen = 2;
 		addr->bitlen = -1;
 		return 0;
 	}
@@ -636,6 +676,10 @@ int af_bit_len(int af)
 		return 128;
 	case AF_INET:
 		return 32;
+	case AF_DECnet:
+		return 16;
+	case AF_IPX:
+		return 80;
 	case AF_MPLS:
 		return 20;
 	}
@@ -643,7 +687,7 @@ int af_bit_len(int af)
 	return 0;
 }
 
-static int af_byte_len(int af)
+int af_byte_len(int af)
 {
 	return af_bit_len(af) / 8;
 }
@@ -724,6 +768,16 @@ int get_addr_rta(inet_prefix *dst, const struct rtattr *rta, int family)
 		dst->family = AF_INET6;
 		dst->bytelen = 16;
 		memcpy(dst->data, data, 16);
+		break;
+	case 2:
+		dst->family = AF_DECnet;
+		dst->bytelen = 2;
+		memcpy(dst->data, data, 2);
+		break;
+	case 10:
+		dst->family = AF_IPX;
+		dst->bytelen = 10;
+		memcpy(dst->data, data, 10);
 		break;
 	default:
 		return -1;
@@ -810,29 +864,20 @@ int nodev(const char *dev)
 	return -1;
 }
 
-static int __check_ifname(const char *name)
+int check_ifname(const char *name)
 {
+	/* These checks mimic kernel checks in dev_valid_name */
 	if (*name == '\0')
 		return -1;
+	if (strlen(name) >= IFNAMSIZ)
+		return -1;
+
 	while (*name) {
 		if (*name == '/' || isspace(*name))
 			return -1;
 		++name;
 	}
 	return 0;
-}
-
-int check_ifname(const char *name)
-{
-	/* These checks mimic kernel checks in dev_valid_name */
-	if (strlen(name) >= IFNAMSIZ)
-		return -1;
-	return __check_ifname(name);
-}
-
-int check_altifname(const char *name)
-{
-	return __check_ifname(name);
 }
 
 /* buf is assumed to be IFNAMSIZ */
@@ -866,18 +911,13 @@ const char *get_ifname_rta(int ifindex, const struct rtattr *rta)
 	return name;
 }
 
-/* Returns false if 'prefix' is a not empty prefix of 'string'.
- */
-bool matches(const char *prefix, const char *string)
+int matches(const char *cmd, const char *pattern)
 {
-	if (!*prefix)
-		return true;
-	while (*string && *prefix == *string) {
-		prefix++;
-		string++;
-	}
+	int len = strlen(cmd);
 
-	return !!*prefix;
+	if (len > strlen(pattern))
+		return -1;
+	return memcmp(pattern, cmd, len);
 }
 
 int inet_addr_match(const inet_prefix *a, const inet_prefix *b, int bits)
@@ -972,6 +1012,15 @@ const char *rt_addr_n2a_r(int af, int len,
 		return inet_ntop(af, addr, buf, buflen);
 	case AF_MPLS:
 		return mpls_ntop(af, addr, buf, buflen);
+	case AF_IPX:
+		return ipx_ntop(af, addr, buf, buflen);
+	case AF_DECnet:
+	{
+		struct dn_naddr dna = { 2, { 0, 0, } };
+
+		memcpy(dna.a_addr, addr, 2);
+		return dnet_ntop(af, &dna, buf, buflen);
+	}
 	case AF_PACKET:
 		return ll_addr_n2a(addr, len, ARPHRD_VOID, buf, buflen);
 	case AF_BRIDGE:
@@ -990,8 +1039,9 @@ const char *rt_addr_n2a_r(int af, int len,
 			return inet_ntop(AF_INET6, &sa->sin6.sin6_addr,
 					 buf, buflen);
 		}
-	}
+
 		/* fallthrough */
+	}
 	default:
 		return "???";
 	}
@@ -1012,8 +1062,12 @@ int read_family(const char *name)
 		family = AF_INET;
 	else if (strcmp(name, "inet6") == 0)
 		family = AF_INET6;
+	else if (strcmp(name, "dnet") == 0)
+		family = AF_DECnet;
 	else if (strcmp(name, "link") == 0)
 		family = AF_PACKET;
+	else if (strcmp(name, "ipx") == 0)
+		family = AF_IPX;
 	else if (strcmp(name, "mpls") == 0)
 		family = AF_MPLS;
 	else if (strcmp(name, "bridge") == 0)
@@ -1027,8 +1081,12 @@ const char *family_name(int family)
 		return "inet";
 	if (family == AF_INET6)
 		return "inet6";
+	if (family == AF_DECnet)
+		return "dnet";
 	if (family == AF_PACKET)
 		return "link";
+	if (family == AF_IPX)
+		return "ipx";
 	if (family == AF_MPLS)
 		return "mpls";
 	if (family == AF_BRIDGE)
@@ -1397,6 +1455,33 @@ void print_nlmsg_timestamp(FILE *fp, const struct nlmsghdr *n)
 	fprintf(fp, "Timestamp: %s %lu us\n", tstr, usecs);
 }
 
+static int on_netns(char *nsname, void *arg)
+{
+	struct netns_func *f = arg;
+
+	if (netns_switch(nsname))
+		return -1;
+
+	return f->func(nsname, f->arg);
+}
+
+static int on_netns_label(char *nsname, void *arg)
+{
+	printf("\nnetns: %s\n", nsname);
+	return on_netns(nsname, arg);
+}
+
+int do_each_netns(int (*func)(char *nsname, void *arg), void *arg,
+		bool show_label)
+{
+	struct netns_func nsf = { .func = func, .arg = arg };
+
+	if (show_label)
+		return netns_foreach(on_netns_label, &nsf);
+
+	return netns_foreach(on_netns, &nsf);
+}
+
 char *int_to_str(int val, char *buf)
 {
 	sprintf(buf, "%d", val);
@@ -1405,7 +1490,7 @@ char *int_to_str(int val, char *buf)
 
 int get_guid(__u64 *guid, const char *arg)
 {
-	unsigned long tmp;
+	unsigned long int tmp;
 	char *endptr;
 	int i;
 
@@ -1432,7 +1517,7 @@ int get_guid(__u64 *guid, const char *arg)
 		if (tmp > 255)
 			return -1;
 
-		*guid |= tmp << (56 - 8 * i);
+		 *guid |= tmp << (56 - 8 * i);
 	}
 
 	return 0;
@@ -1575,352 +1660,4 @@ void drop_cap(void)
 		cap_free(capabilities);
 	}
 #endif
-}
-
-int get_time(unsigned int *time, const char *str)
-{
-	double t;
-	char *p;
-
-	t = strtod(str, &p);
-	if (p == str)
-		return -1;
-
-	if (*p) {
-		if (strcasecmp(p, "s") == 0 || strcasecmp(p, "sec") == 0 ||
-		    strcasecmp(p, "secs") == 0)
-			t *= TIME_UNITS_PER_SEC;
-		else if (strcasecmp(p, "ms") == 0 || strcasecmp(p, "msec") == 0 ||
-			 strcasecmp(p, "msecs") == 0)
-			t *= TIME_UNITS_PER_SEC/1000;
-		else if (strcasecmp(p, "us") == 0 || strcasecmp(p, "usec") == 0 ||
-			 strcasecmp(p, "usecs") == 0)
-			t *= TIME_UNITS_PER_SEC/1000000;
-		else
-			return -1;
-	}
-
-	*time = t;
-	return 0;
-}
-
-static void print_time(char *buf, int len, __u32 time)
-{
-	double tmp = time;
-
-	if (tmp >= TIME_UNITS_PER_SEC)
-		snprintf(buf, len, "%.3gs", tmp/TIME_UNITS_PER_SEC);
-	else if (tmp >= TIME_UNITS_PER_SEC/1000)
-		snprintf(buf, len, "%.3gms", tmp/(TIME_UNITS_PER_SEC/1000));
-	else
-		snprintf(buf, len, "%uus", time);
-}
-
-char *sprint_time(__u32 time, char *buf)
-{
-	print_time(buf, SPRINT_BSIZE-1, time);
-	return buf;
-}
-
-/* 64 bit times are represented internally in nanoseconds */
-int get_time64(__s64 *time, const char *str)
-{
-	double nsec;
-	char *p;
-
-	nsec = strtod(str, &p);
-	if (p == str)
-		return -1;
-
-	if (*p) {
-		if (strcasecmp(p, "s") == 0 ||
-		    strcasecmp(p, "sec") == 0 ||
-		    strcasecmp(p, "secs") == 0)
-			nsec *= NSEC_PER_SEC;
-		else if (strcasecmp(p, "ms") == 0 ||
-			 strcasecmp(p, "msec") == 0 ||
-			 strcasecmp(p, "msecs") == 0)
-			nsec *= NSEC_PER_MSEC;
-		else if (strcasecmp(p, "us") == 0 ||
-			 strcasecmp(p, "usec") == 0 ||
-			 strcasecmp(p, "usecs") == 0)
-			nsec *= NSEC_PER_USEC;
-		else if (strcasecmp(p, "ns") == 0 ||
-			 strcasecmp(p, "nsec") == 0 ||
-			 strcasecmp(p, "nsecs") == 0)
-			nsec *= 1;
-		else
-			return -1;
-	}
-
-	*time = nsec;
-	return 0;
-}
-
-static void print_time64(char *buf, int len, __s64 time)
-{
-	double nsec = time;
-
-	if (time >= NSEC_PER_SEC)
-		snprintf(buf, len, "%.3gs", nsec/NSEC_PER_SEC);
-	else if (time >= NSEC_PER_MSEC)
-		snprintf(buf, len, "%.3gms", nsec/NSEC_PER_MSEC);
-	else if (time >= NSEC_PER_USEC)
-		snprintf(buf, len, "%.3gus", nsec/NSEC_PER_USEC);
-	else
-		snprintf(buf, len, "%lldns", time);
-}
-
-char *sprint_time64(__s64 time, char *buf)
-{
-	print_time64(buf, SPRINT_BSIZE-1, time);
-	return buf;
-}
-
-int do_batch(const char *name, bool force,
-	     int (*cmd)(int argc, char *argv[], void *data), void *data)
-{
-	char *line = NULL;
-	size_t len = 0;
-	int ret = EXIT_SUCCESS;
-
-	if (name && strcmp(name, "-") != 0) {
-		if (freopen(name, "r", stdin) == NULL) {
-			fprintf(stderr,
-				"Cannot open file \"%s\" for reading: %s\n",
-				name, strerror(errno));
-			return EXIT_FAILURE;
-		}
-	}
-
-	cmdlineno = 0;
-	while (getcmdline(&line, &len, stdin) != -1) {
-		char *largv[MAX_ARGS];
-		int largc;
-
-		largc = makeargs(line, largv, MAX_ARGS);
-		if (!largc)
-			continue;	/* blank line */
-
-		if (cmd(largc, largv, data)) {
-			fprintf(stderr, "Command failed %s:%d\n",
-				name, cmdlineno);
-			ret = EXIT_FAILURE;
-			if (!force)
-				break;
-		}
-	}
-
-	if (line)
-		free(line);
-
-	return ret;
-}
-
-int parse_one_of(const char *msg, const char *realval, const char * const *list,
-		 size_t len, int *p_err)
-{
-	int i;
-
-	for (i = 0; i < len; i++) {
-		if (list[i] && matches(realval, list[i]) == 0) {
-			*p_err = 0;
-			return i;
-		}
-	}
-
-	fprintf(stderr, "Error: argument of \"%s\" must be one of ", msg);
-	for (i = 0; i < len; i++)
-		if (list[i])
-			fprintf(stderr, "\"%s\", ", list[i]);
-	fprintf(stderr, "not \"%s\"\n", realval);
-	*p_err = -EINVAL;
-	return 0;
-}
-
-bool parse_on_off(const char *msg, const char *realval, int *p_err)
-{
-	static const char * const values_on_off[] = { "off", "on" };
-
-	return parse_one_of(msg, realval, values_on_off, ARRAY_SIZE(values_on_off), p_err);
-}
-
-int parse_mapping_gen(int *argcp, char ***argvp,
-		      int (*key_cb)(__u32 *keyp, const char *key),
-		      int (*mapping_cb)(__u32 key, char *value, void *data),
-		      void *mapping_cb_data)
-{
-	int argc = *argcp;
-	char **argv = *argvp;
-	int ret = 0;
-
-	while (argc > 0) {
-		char *colon = strchr(*argv, ':');
-		__u32 key;
-
-		if (!colon)
-			break;
-		*colon = '\0';
-
-		if (key_cb(&key, *argv)) {
-			ret = 1;
-			break;
-		}
-		if (mapping_cb(key, colon + 1, mapping_cb_data)) {
-			ret = 1;
-			break;
-		}
-
-		argc--, argv++;
-	}
-
-	*argcp = argc;
-	*argvp = argv;
-	return ret;
-}
-
-static int parse_mapping_num(__u32 *keyp, const char *key)
-{
-	return get_u32(keyp, key, 0);
-}
-
-int parse_mapping_num_all(__u32 *keyp, const char *key)
-{
-	if (matches(key, "all") == 0) {
-		*keyp = (__u32) -1;
-		return 0;
-	}
-	return parse_mapping_num(keyp, key);
-}
-
-int parse_mapping(int *argcp, char ***argvp, bool allow_all,
-		  int (*mapping_cb)(__u32 key, char *value, void *data),
-		  void *mapping_cb_data)
-{
-	if (allow_all)
-		return parse_mapping_gen(argcp, argvp, parse_mapping_num_all,
-					 mapping_cb, mapping_cb_data);
-	else
-		return parse_mapping_gen(argcp, argvp, parse_mapping_num,
-					 mapping_cb, mapping_cb_data);
-}
-
-int str_map_lookup_str(const struct str_num_map *map, const char *needle)
-{
-	if (!needle)
-		return -EINVAL;
-
-	/* Process array which is NULL terminated by the string. */
-	while (map && map->str) {
-		if (strcmp(map->str, needle) == 0)
-			return map->num;
-
-		map++;
-	}
-	return -EINVAL;
-}
-
-const char *str_map_lookup_uint(const struct str_num_map *map, unsigned int val)
-{
-	unsigned int num = val;
-
-	while (map && map->str) {
-		if (num == map->num)
-			return map->str;
-
-		map++;
-	}
-	return NULL;
-}
-
-const char *str_map_lookup_u16(const struct str_num_map *map, uint16_t val)
-{
-	unsigned int num = val;
-
-	while (map && map->str) {
-		if (num == map->num)
-			return map->str;
-
-		map++;
-	}
-	return NULL;
-}
-
-const char *str_map_lookup_u8(const struct str_num_map *map, uint8_t val)
-{
-	unsigned int num = val;
-
-	while (map && map->str) {
-		if (num == map->num)
-			return map->str;
-
-		map++;
-	}
-	return NULL;
-}
-
-unsigned int get_str_char_count(const char *str, int match)
-{
-	unsigned int count = 0;
-	const char *pos = str;
-
-	while ((pos = strchr(pos, match))) {
-		count++;
-		pos++;
-	}
-	return count;
-}
-
-int str_split_by_char(char *str, char **before, char **after, int match)
-{
-	char *slash;
-
-	slash = strrchr(str, match);
-	if (!slash)
-		return -EINVAL;
-	*slash = '\0';
-	*before = str;
-	*after = slash + 1;
-	return 0;
-}
-
-struct indent_mem *alloc_indent_mem(void)
-{
-	struct indent_mem *mem = malloc(sizeof(*mem));
-
-	if (!mem)
-		return NULL;
-	strcpy(mem->indent_str, "");
-	mem->indent_level = 0;
-	return mem;
-}
-
-void free_indent_mem(struct indent_mem *mem)
-{
-	free(mem);
-}
-
-#define INDENT_STR_STEP 2
-
-void inc_indent(struct indent_mem *mem)
-{
-	if (mem->indent_level + INDENT_STR_STEP > INDENT_STR_MAXLEN)
-		return;
-	mem->indent_level += INDENT_STR_STEP;
-	memset(mem->indent_str, ' ', sizeof(mem->indent_str));
-	mem->indent_str[mem->indent_level] = '\0';
-}
-
-void dec_indent(struct indent_mem *mem)
-{
-	if (mem->indent_level - INDENT_STR_STEP < 0)
-		return;
-	mem->indent_level -= INDENT_STR_STEP;
-	mem->indent_str[mem->indent_level] = '\0';
-}
-
-void print_indent(struct indent_mem *mem)
-{
-	if (mem->indent_level)
-		printf("%s", mem->indent_str);
 }
