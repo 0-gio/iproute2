@@ -148,10 +148,11 @@ static int netns_exec(int argc, char **argv)
 		return -1;
 	}
 
-	if (unshare(CLONE_NEWNS) < 0) {
-		fprintf(stderr, "unshare failed: %s\n", strerror(errno));
-		return -1;
-	}
+	//if (unshare(CLONE_NEWNS) < 0) {
+	//	fprintf(stderr, "unshare failed: %s\n", strerror(errno));
+	//	return -1;
+	//}
+
 	/* Mount a version of /sys that describes the network namespace */
 	if (umount2("/sys", MNT_DETACH) < 0) {
 		fprintf(stderr, "umount of /sys failed: %s\n", strerror(errno));
@@ -225,11 +226,11 @@ static int netns_add(int argc, char **argv)
 		return -1;
 	}
 	close(fd);
-	if (unshare(CLONE_NEWNET) < 0) {
-		fprintf(stderr, "Failed to create a new network namespace: %s\n",
-			strerror(errno));
-		goto out_delete;
-	}
+	//if (unshare(CLONE_NEWNET) < 0) {
+	//	fprintf(stderr, "Failed to create a new network namespace: %s\n",
+	//		strerror(errno));
+	//	goto out_delete;
+	//}
 
 	/* Bind the netns last so I can watch for it */
 	if (mount("/proc/self/ns/net", netns_path, "none", MS_BIND, NULL) < 0) {
@@ -282,6 +283,9 @@ static int netns_monitor(int argc, char **argv)
 
 int do_netns(int argc, char **argv)
 {
+	fprintf(stderr, "BRCM -> Had to take out netns to get ip to compile. Sorry!\n", *argv);
+    exit(-1);
+
 	if (argc < 1)
 		return netns_list(0, NULL);
 
