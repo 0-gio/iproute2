@@ -17,6 +17,7 @@
 #include <fcntl.h>
 #include <sys/socket.h>
 #include <sys/time.h>
+#include <net/if.h>
 #include <netinet/in.h>
 #include <string.h>
 
@@ -45,7 +46,7 @@ static void write_stamp(FILE *fp)
 	fwrite((void*)n1, 1, NLMSG_ALIGN(n1->nlmsg_len), fp);
 }
 
-static int dump_msg(const struct sockaddr_nl *who, struct nlmsghdr *n,
+static int dump_msg(const struct sockaddr_nl *who, struct nlmsghdr *n, 
 		    void *arg)
 {
 	FILE *fp = (FILE*)arg;
@@ -56,7 +57,7 @@ static int dump_msg(const struct sockaddr_nl *who, struct nlmsghdr *n,
 	return 0;
 }
 
-static void usage(void)
+void usage(void)
 {
 	fprintf(stderr, "Usage: rtmon file FILE [ all | LISTofOBJECTS]\n");
 	fprintf(stderr, "LISTofOBJECTS := [ link ] [ address ] [ route ]\n");
@@ -133,18 +134,18 @@ main(int argc, char **argv)
 		exit(-1);
 	}
 	if (llink)
-		groups |= nl_mgrp(RTNLGRP_LINK);
+		groups |= RTMGRP_LINK;
 	if (laddr) {
 		if (!family || family == AF_INET)
-			groups |= nl_mgrp(RTNLGRP_IPV4_IFADDR);
+			groups |= RTMGRP_IPV4_IFADDR;
 		if (!family || family == AF_INET6)
-			groups |= nl_mgrp(RTNLGRP_IPV6_IFADDR);
+			groups |= RTMGRP_IPV6_IFADDR;
 	}
 	if (lroute) {
 		if (!family || family == AF_INET)
-			groups |= nl_mgrp(RTNLGRP_IPV4_ROUTE);
+			groups |= RTMGRP_IPV4_ROUTE;
 		if (!family || family == AF_INET6)
-			groups |= nl_mgrp(RTNLGRP_IPV6_ROUTE);
+			groups |= RTMGRP_IPV6_ROUTE;
 	}
 
 	fp = fopen(file, "w");
@@ -163,7 +164,7 @@ main(int argc, char **argv)
 
 	write_stamp(fp);
 
-	if (rtnl_dump_filter(&rth, dump_msg, fp) < 0) {
+	if (rtnl_dump_filter(&rth, dump_msg, fp, NULL, NULL) < 0) {
 		fprintf(stderr, "Dump terminated\n");
 		return 1;
 	}
