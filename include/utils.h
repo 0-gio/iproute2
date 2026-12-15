@@ -127,16 +127,6 @@ static __inline__ int get_user_hz(void)
 	return __iproute2_user_hz_internal;
 }
 
-static inline __u32 nl_mgrp(__u32 group)
-{
-	if (group > 31 ) {
-		fprintf(stderr, "Use setsockopt for this group %d\n", group);
-		exit(-1);
-	}
-	return group ? (1 << (group - 1)) : 0;
-}
-
-
 int print_timestamp(FILE *fp);
 
 #define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))

@@ -1,77 +1,27 @@
 #! /bin/bash
 # This is not an autconf generated configure
 #
+INCLUDE=${1:-"$PWD/include"}
 
-SHAREDLIBS=$(pwd)/../../sharedlibs
-KERNELINC="$FRITZ_BOX_CPPFLAGS"
-# compat include path
-if [ -d $SHAREDLIBS/sys-include ]; then
-  KERNELINC="$KERNELINC -I$SHAREDLIBS/sys-include"
-fi
+echo "# Generated config based on" $INCLUDE >Config
 
-# Use race-free PID for the temporary file(s)
-if [ -d "$TMPDIR" ]; then
-  CCTEMP=$TMPDIR/cctest-$$
-else
-  CCTEMP=/tmp/cctest-$$
-fi
+echo "TC schedulers"
 
-echo "# Makfile based on" $KERNELINC > config.mk
-
-if [ $HOSTNAME = "lara" ]; then
-  echo "# HOSTNAME is lara, therefore" >> config.mk
-  echo "IP=ip" >> config.mk
-else
-  echo "# HOSTNAME is not lara, therefore" >> config.mk
-  echo "IP=" >> config.mk
-fi
-
-cat > $CCTEMP.c <<EOF
-#include <sys/socket.h>
-#include <netinet/in.h>
-#include <linux/if_bridge.h>
-int main() {
-#if defined(MDBA_MAX)
-    return 0;
-#else
-    #error no kernel support for bridge utility
-#endif
+echo -n " ATM	"
+cat >/tmp/atmtest.c <<EOF
+#include <atm.h>
+int main(int argc, char **argv) {
+	struct atm_qos qos;
+	(void) text2qos("aal5,ubr:sdu=9180,rx:none",&qos,0);
+	return 0;
 }
 EOF
-gcc $KERNELINC -o $CCTEMP $CCTEMP.c > /dev/null
-
+gcc -I$INCLUDE -o /tmp/atmtest /tmp/atmtest.c -latm >/dev/null 2>&1 
 if [ $? -eq 0 ]
 then
-    echo "# kernel supports multicast snooping and database, therefore" >> config.mk
-    echo "BRIDGE=bridge" >> config.mk
+    echo "TC_CONFIG_ATM:=y" >>Config
+    echo yes
 else
-    echo "# kernel does not support multicast snooping and database, therefore"  >> config.mk
-    echo "BRIDGE=" >> config.mk
+    echo no
 fi
-rm -f $CCTEMP $CCTEMP.c
-
-cat > $CCTEMP.c <<EOF
-#include <asm/types.h>
-#include <linux/pkt_sched.h>
-int main() {
-#if defined(TCA_LLQ_MAX)
-    return 0;
-#else
-    #error no kernel support for llq
-#endif
-}
-EOF
-gcc $KERNELINC -o $CCTEMP $CCTEMP.c > /dev/null
-
-if [ $? -eq 0 ]
-then
-    echo "# kernel supports low latency queue discipline, therefore" >> config.mk
-    echo "AVM_LLQ=yes" >> config.mk
-else
-    echo "# kernel does not support low latency queue discipline, therefore"  >> config.mk
-    echo "AVM_LLQ=no" >> config.mk
-fi
-rm -f $CCTEMP $CCTEMP.c
-
-# Copy Makefile over
-cp Makefile.in Makefile
+rm -f /tmp/atmtest.c /tmp/atmtest

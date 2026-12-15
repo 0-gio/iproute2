@@ -1,55 +1,51 @@
 TCOBJ= tc.o tc_qdisc.o tc_class.o tc_filter.o tc_util.o \
-       tc_monitor.o m_police.o m_estimator.o m_action.o
-#       m_ematch.o emp_ematch.yacc.o emp_ematch.lex.o
+       m_police.o m_estimator.o m_action.o m_ematch.o \
+       emp_ematch.yacc.o emp_ematch.lex.o
 
 include ../Config
-include ../config.mk
 
 TCMODULES :=
 TCMODULES += q_fifo.o
 TCMODULES += q_sfq.o
-#TCMODULES += q_red.o
+TCMODULES += q_red.o
 TCMODULES += q_prio.o
 TCMODULES += q_tbf.o
-#TCMODULES += q_cbq.o
-ifeq ($(AVM_LLQ),yes)
-TCMODULES += q_llq.o
-endif
-#TCMODULES += f_rsvp.o
-#TCMODULES += f_u32.o
-#TCMODULES += f_route.o
-#TCMODULES += f_fw.o
-#TCMODULES += f_basic.o
-#TCMODULES += q_dsmark.o
-#TCMODULES += q_gred.o
-#TCMODULES += f_tcindex.o
-#TCMODULES += q_ingress.o
-#TCMODULES += q_hfsc.o
+TCMODULES += q_cbq.o
+TCMODULES += f_rsvp.o
+TCMODULES += f_u32.o
+TCMODULES += f_route.o
+TCMODULES += f_fw.o
+TCMODULES += f_basic.o
+TCMODULES += q_dsmark.o
+TCMODULES += q_gred.o
+TCMODULES += f_tcindex.o
+TCMODULES += q_ingress.o
+TCMODULES += q_hfsc.o
 TCMODULES += q_htb.o
-#TCMODULES += m_gact.o
-#TCMODULES += m_mirred.o
-#TCMODULES += m_ipt.o
-#TCMODULES += m_pedit.o
-#TCMODULES += p_ip.o
-#TCMODULES += p_icmp.o
-#TCMODULES += p_tcp.o
-#TCMODULES += p_udp.o
-#TCMODULES += em_nbyte.o
-#TCMODULES += em_cmp.o
-#TCMODULES += em_u32.o
-#TCMODULES += em_meta.o
+TCMODULES += m_gact.o
+TCMODULES += m_mirred.o
+TCMODULES += m_ipt.o
+TCMODULES += m_pedit.o
+TCMODULES += p_ip.o
+TCMODULES += p_icmp.o
+TCMODULES += p_tcp.o
+TCMODULES += p_udp.o
+TCMODULES += em_nbyte.o
+TCMODULES += em_cmp.o
+TCMODULES += em_u32.o
+TCMODULES += em_meta.o
 
 TCOBJ += $(TCMODULES)
 
 TCLIB := tc_core.o
-#TCLIB += tc_red.o
-#TCLIB += tc_cbq.o
+TCLIB += tc_red.o
+TCLIB += tc_cbq.o
 TCLIB += tc_estimator.o
 
-CFLAGS += -DCONFIG_GACT -DCONFIG_GACT_PROB -save-temps
+CFLAGS += -DCONFIG_GACT -DCONFIG_GACT_PROB
 
 TCSO :=
-#TCSO += q_netem.so
+TCSO += q_netem.so
 ifeq ($(TC_CONFIG_ATM),y)
   TCSO += q_atm.so
 endif

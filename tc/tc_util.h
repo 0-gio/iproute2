@@ -64,6 +64,7 @@ extern void print_tcstats2_attr(FILE *fp, struct rtattr *rta, char *prefix, stru
 
 extern int get_tc_classid(__u32 *h, const char *str);
 extern int print_tc_classid(char *buf, int len, __u32 h);
+extern char * sprint_tc_classid(__u32 h, char *buf);
 
 extern int tc_print_police(FILE *f, struct rtattr *tb);
 extern int parse_police(int *, char ***, int, struct nlmsghdr *);

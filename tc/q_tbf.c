@@ -43,7 +43,7 @@ static int tbf_parse_opt(struct qdisc_util *qu, int argc, char **argv, struct nl
 	struct tc_tbf_qopt opt;
 	__u32 rtab[256];
 	__u32 ptab[256];
-	unsigned buffer=0, mtu=0, mpu=0, latency=0, cell_overhead = 0, packet_overhead = 0;
+	unsigned buffer=0, mtu=0, mpu=0, latency=0;
 	int Rcell_log=-1, Pcell_log = -1; 
 	struct rtattr *tail;
 
@@ -84,10 +84,6 @@ static int tbf_parse_opt(struct qdisc_util *qu, int argc, char **argv, struct nl
 				explain1("buffer");
 				return -1;
 			}
-			if (Rcell_log != -1 && (Rcell_log%8) != 0) {
-				explain1("buffer, Celllog must be a multiple of 8");
-				return -1;
-			}
 			ok++;
 		} else if (strcmp(*argv, "mtu") == 0 ||
 			   strcmp(*argv, "minburst") == 0) {
@@ -98,28 +94,6 @@ static int tbf_parse_opt(struct qdisc_util *qu, int argc, char **argv, struct nl
 			}
 			if (get_size_and_cell(&mtu, &Pcell_log, *argv) < 0) {
 				explain1("mtu");
-				return -1;
-			}
-			ok++;
-		} else if (matches(*argv, "cell_overhead") == 0) {
-			NEXT_ARG();
-			if (cell_overhead) {
-				fprintf(stderr, "Double celloverhead spec\n");
-				return -1;
-			}
-			if (get_size(&cell_overhead, *argv)) {
-				explain1("cell_overhead");
-				return -1;
-			}
-			ok++;
-		} else if (matches(*argv, "packet_overhead") == 0) {
-			NEXT_ARG();
-			if (packet_overhead) {
-				fprintf(stderr, "Double overhead spec\n");
-				return -1;
-			}
-			if (get_size(&packet_overhead, *argv)) {
-				explain1("packet_overhead");
 				return -1;
 			}
 			ok++;
@@ -196,30 +170,7 @@ static int tbf_parse_opt(struct qdisc_util *qu, int argc, char **argv, struct nl
 		opt.limit = lim;
 	}
 
-	if (!mtu) 
-		mtu = 2047;
-		
-	if (Rcell_log != -1 && Rcell_log > mtu) {
-		fprintf(stderr, "TBF: Error: Rcell_log(%d) > mtu(%d).\n", Rcell_log, mtu);
-		return -1;
-	}
-	if (Pcell_log != -1 && Pcell_log > mtu) {
-		fprintf(stderr, "TBF: Error: Pcell_log(%d) > mtu(%d).\n", Pcell_log, mtu);
-		return -1;
-	}
-
-	/* 
-	 * Intensive testing has shown that the token bucket filter is not accurate enough.
-	 * There is always about 1% too much data passing the filter,
-	 * which causes problems when the rate is set to the maximal available
-	 * upload speed at a link.
-	 * Lowering the rate by 1% makes the filter work perfectly.
-	 *
-	 * Guido Reismueller <g.reismueller@avm.de>
- 	 */
-	opt.rate.rate *= 0.99;
-
-	if ((Rcell_log = tc_calc_rtable(opt.rate.rate, rtab, Rcell_log, cell_overhead, packet_overhead, mtu, mpu)) < 0) {
+	if ((Rcell_log = tc_calc_rtable(opt.rate.rate, rtab, Rcell_log, mtu, mpu)) < 0) {
 		fprintf(stderr, "TBF: failed to calculate rate table.\n");
 		return -1;
 	}
@@ -227,7 +178,7 @@ static int tbf_parse_opt(struct qdisc_util *qu, int argc, char **argv, struct nl
 	opt.rate.cell_log = Rcell_log;
 	opt.rate.mpu = mpu;
 	if (opt.peakrate.rate) {
-		if ((Pcell_log = tc_calc_rtable(opt.peakrate.rate, ptab, Pcell_log, cell_overhead, packet_overhead, mtu, mpu)) < 0) {
+		if ((Pcell_log = tc_calc_rtable(opt.peakrate.rate, ptab, Pcell_log, mtu, mpu)) < 0) {
 			fprintf(stderr, "TBF: failed to calculate peak rate table.\n");
 			return -1;
 		}

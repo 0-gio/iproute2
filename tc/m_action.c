@@ -37,29 +37,7 @@ int tab_flush = 0;
 
 void act_usage(void)
 {
-	/*XXX: In the near future add a action->print_help to improve
-	 * usability
-	 * This would mean new tc will not be backward compatible
-	 * with any action .so from the old days. But if someone really
-	 * does that, they would know how to fix this ..
-	 *
-	*/
-	fprintf (stderr, "usage: tc actions <ACTSPECOP>*\n");
-	fprintf(stderr,
-		"Where: \tACTSPECOP := ACR | GD | FL\n"
-			"\tACR := add | change | replace <ACTSPEC>* \n"
-			"\tGD := get | delete | <ACTISPEC>*\n"
-			"\tFL := ls | list | flush | <ACTNAMESPEC>\n"
-			"\tACTNAMESPEC :=  action <ACTNAME>\n"
-			"\tACTISPEC := <ACTNAMESPEC> <INDEXSPEC>\n"
-			"\tACTSPEC := action <ACTDETAIL> [INDEXSPEC]\n"
-			"\tINDEXSPEC := index <32 bit indexvalue>\n"
-			"\tACTDETAIL := <ACTNAME> <ACTPARAMS>\n"
-			"\t\tExample ACTNAME is gact, mirred etc\n"
-			"\t\tEach action has its own parameters (ACTPARAMS)\n"
-			"\n");
-
-	exit(-1);
+	fprintf (stderr, "action usage improper\n");
 }
 
 static int print_noaopt(struct action_util *au, FILE *f, struct rtattr *opt)
@@ -315,7 +293,7 @@ tc_print_action(FILE * f, const struct rtattr *arg)
 	return 0;
 }
 
-int print_action(const struct sockaddr_nl *who,
+static int do_print_action(const struct sockaddr_nl *who,
 			   struct nlmsghdr *n,
 			   void *arg)
 {
@@ -335,7 +313,7 @@ int print_action(const struct sockaddr_nl *who,
 
 	if (NULL == tb[TCA_ACT_TAB]) {
 		if (n->nlmsg_type != RTM_GETACTION)
-			fprintf(stderr, "print_action: NULL kind\n");
+			fprintf(stderr, "do_print_action: NULL kind\n");
 		return -1;
 	}     
 
@@ -456,7 +434,7 @@ int tc_action_gd(int cmd, unsigned flags, int *argc_p, char ***argv_p)
 		return 1;
 	}
 
-	if (ans && print_action(NULL, &req.n, (void*)stdout) < 0) {
+	if (ans && do_print_action(NULL, &req.n, (void*)stdout) < 0) {
 		fprintf(stderr, "Dump terminated\n");
 		return 1;
 	}
@@ -558,7 +536,7 @@ int tc_act_list_or_flush(int argc, char **argv, int event)
 			perror("Cannot send dump request");
 			return 1;
 		}
-		ret = rtnl_dump_filter(&rth, print_action, stdout, NULL, NULL);
+		ret = rtnl_dump_filter(&rth, do_print_action, stdout, NULL, NULL);
 	}
 
 	if (event == RTM_DELACTION) { 
@@ -620,7 +598,7 @@ int do_action(int argc, char **argv)
 		}
 
 		if (ret < 0) {
-			fprintf(stderr, "Command \"%s\" is unknown, try \"tc actions help\".\n", *argv);
+			fprintf(stderr, "Command \"%s\" is unknown, try \"tc action help\".\n", *argv);
 			return -1;
 		}
 	}

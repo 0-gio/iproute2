@@ -27,10 +27,7 @@
 
 void rtnl_close(struct rtnl_handle *rth)
 {
-	if (rth->fd >= 0) {
-		close(rth->fd);
-		rth->fd = -1;
-	}
+	close(rth->fd);
 }
 
 int rtnl_open_byproto(struct rtnl_handle *rth, unsigned subscriptions,
@@ -311,9 +308,6 @@ int rtnl_talk(struct rtnl_handle *rtnl, struct nlmsghdr *n, pid_t peer,
 					if (err < 0)
 						return err;
 				}
-				/* Don't forget to skip that message. */
-				status -= NLMSG_ALIGN(len);
-				h = (struct nlmsghdr*)((char*)h + NLMSG_ALIGN(len));
 				continue;
 			}
 

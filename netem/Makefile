@@ -7,16 +7,13 @@ LDLIBS += -lm
 all: $(DISTGEN) $(DISTDATA)
 
 $(DISTGEN):
-	$(HOSTCC) $(CCOPTS) -I../include -o $@ $@.c -lm
+	$(HOSTCC) $(CCOPTS) -Wall -O1 -I../include -o $@ $@.c -lm
 
 %.dist: %
 	./$* > $@
 
 experimental.dist: maketable experimental.dat
 	./maketable experimental.dat > experimental.dist
-
-stats: stats.c
-	$(HOSTCC) $(CCOPTS) -I../include -o $@ $@.c -lm
 
 install: all
 	mkdir -p $(DESTDIR)/usr/lib/tc

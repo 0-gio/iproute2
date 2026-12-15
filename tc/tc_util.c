@@ -163,9 +163,20 @@ int get_rate_and_cell(unsigned *rate, int *cell_log, char *str)
 		return -1;
 
 	if (slash) {
-		if (get_integer(cell_log, slash+1, 0))
+		int cell;
+		int i;
+
+		if (get_integer(&cell, slash+1, 0))
 			return -1;
 		*slash = '/';
+
+		for (i=0; i<32; i++) {
+			if ((1<<i) == cell) {
+				*cell_log = i;
+				return 0;
+			}
+		}
+		return -1;
 	}
 	return 0;
 }
@@ -285,9 +296,20 @@ int get_size_and_cell(unsigned *size, int *cell_log, char *str)
 		return -1;
 
 	if (slash) {
-		if (get_integer(cell_log, slash+1, 0))
+		int cell;
+		int i;
+
+		if (get_integer(&cell, slash+1, 0))
 			return -1;
 		*slash = '/';
+
+		for (i=0; i<32; i++) {
+			if ((1<<i) == cell) {
+				*cell_log = i;
+				return 0;
+			}
+		}
+		return -1;
 	}
 	return 0;
 }

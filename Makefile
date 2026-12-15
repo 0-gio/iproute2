@@ -11,7 +11,6 @@ DEFINES= -DRESOLVE_HOSTNAMES
 
 #options if you have a bind>=4.9.4 libresolv (or, maybe, glibc)
 LDLIBS=-lresolv
-LDLIBS=
 ADDLIB=
 
 #options for decnet
@@ -23,16 +22,21 @@ ADDLIB+=ipx_ntop.o ipx_pton.o
 CC = gcc
 HOSTCC = gcc
 CCOPTS = -D_GNU_SOURCE -O2 -Wstrict-prototypes -Wall
-CFLAGS = $(CCOPTS) $(DEFINES) -I$(KERNEL_INCLUDE) -I../include $(XTRACFLAGS)
+CFLAGS = $(CCOPTS) -I../include $(DEFINES)
 YACCFLAGS = -d -t -v
 
 LDLIBS += -L../lib -lnetlink -lutil
+
+SUBDIRS=lib ip tc misc netem
 
 LIBNETLINK=../lib/libnetlink.a ../lib/libutil.a
 
 all: Config
 	@for i in $(SUBDIRS); \
 	do $(MAKE) $(MFLAGS) -C $$i; done
+
+Config:
+	sh configure $(KERNEL_INCLUDE)
 
 install: all
 	install -m 0755 -d $(DESTDIR)$(SBINDIR)
@@ -58,6 +62,7 @@ clean:
 	do $(MAKE) $(MFLAGS) -C $$i clean; done
 
 clobber: clean
+	rm -f Config
 
 distclean: clobber
 

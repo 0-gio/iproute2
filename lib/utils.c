@@ -37,13 +37,13 @@ int get_integer(int *val, const char *arg, int base)
 {
 	long res;
 	char *ptr;
-	
+
 	if (!arg || !*arg)
 		return -1;
 	res = strtol(arg, &ptr, base);
 	if (!ptr || ptr == arg || *ptr || res > INT_MAX || res < INT_MIN)
 		return -1;
-	if(val) *val = res;
+	*val = res;
 	return 0;
 }
 

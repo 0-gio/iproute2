@@ -5,9 +5,6 @@
 #include <linux/netlink.h>
 #include <linux/rtnetlink.h>
 
-#include <string.h>
-#include <stdlib.h>
-
 struct rtnl_handle
 {
 	int			fd;
@@ -48,69 +45,13 @@ extern int parse_rtattr_byindex(struct rtattr *tb[], int max, struct rtattr *rta
 #define parse_rtattr_nested(tb, max, rta) \
 	(parse_rtattr((tb), (max), RTA_DATA(rta), RTA_PAYLOAD(rta)))
 
-
 extern int rtnl_listen(struct rtnl_handle *, rtnl_filter_t handler, 
 		       void *jarg);
 extern int rtnl_from_file(FILE *, rtnl_filter_t handler,
 		       void *jarg);
 
-/* below is copied from iproute2-3.7.0 */
-static inline __u8 rta_getattr_u8(const struct rtattr *rta)
-{
-	return *(__u8 *)RTA_DATA(rta);
-}
-static inline __u16 rta_getattr_u16(const struct rtattr *rta)
-{
-	return *(__u16 *)RTA_DATA(rta);
-}
-static inline __u32 rta_getattr_u32(const struct rtattr *rta)
-{
-	return *(__u32 *)RTA_DATA(rta);
-}
-static inline __u64 rta_getattr_u64(const struct rtattr *rta)
-{
-	__u64 tmp;
-	memcpy(&tmp, RTA_DATA(rta), sizeof(__u64));
-	return tmp;
-}
-static inline const char *rta_getattr_str(const struct rtattr *rta)
-{
-	return (const char *)RTA_DATA(rta);
-}
-
 #define NLMSG_TAIL(nmsg) \
 	((struct rtattr *) (((void *) (nmsg)) + NLMSG_ALIGN((nmsg)->nlmsg_len)))
 
-#ifndef IFA_RTA
-#define IFA_RTA(r) \
-	((struct rtattr*)(((char*)(r)) + NLMSG_ALIGN(sizeof(struct ifaddrmsg))))
-#endif
-#ifndef IFA_PAYLOAD
-#define IFA_PAYLOAD(n)	NLMSG_PAYLOAD(n,sizeof(struct ifaddrmsg))
-#endif
-
-#ifndef IFLA_RTA
-#define IFLA_RTA(r) \
-	((struct rtattr*)(((char*)(r)) + NLMSG_ALIGN(sizeof(struct ifinfomsg))))
-#endif
-#ifndef IFLA_PAYLOAD
-#define IFLA_PAYLOAD(n)	NLMSG_PAYLOAD(n,sizeof(struct ifinfomsg))
-#endif
-
-#ifndef NDA_RTA
-#define NDA_RTA(r) \
-	((struct rtattr*)(((char*)(r)) + NLMSG_ALIGN(sizeof(struct ndmsg))))
-#endif
-#ifndef NDA_PAYLOAD
-#define NDA_PAYLOAD(n)	NLMSG_PAYLOAD(n,sizeof(struct ndmsg))
-#endif
-
-#ifndef NDTA_RTA
-#define NDTA_RTA(r) \
-	((struct rtattr*)(((char*)(r)) + NLMSG_ALIGN(sizeof(struct ndtmsg))))
-#endif
-#ifndef NDTA_PAYLOAD
-#define NDTA_PAYLOAD(n) NLMSG_PAYLOAD(n,sizeof(struct ndtmsg))
-#endif
 #endif /* __LIBNETLINK_H__ */
 
