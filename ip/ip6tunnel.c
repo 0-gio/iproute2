@@ -231,9 +231,6 @@ static void ip6_tnl_parm_init(struct ip6_tnl_parm *p, int apply_default)
  * @p1: user specified parameter
  * @p2: database entry
  */
- /*  by ZQQ, 03Mar2011 */
-const struct in6_addr in6addr_any = IN6ADDR_ANY_INIT;
-
 static int ip6_tnl_parm_match(const struct ip6_tnl_parm *p1,
 			      const struct ip6_tnl_parm *p2)
 {
