@@ -6,9 +6,9 @@
  *		as published by the Free Software Foundation; either version
  *		2 of the License, or (at your option) any later version.
  *
- * Authors:    J Hadi Salim(hadi@nortelnetworks.com)
- *             code ruthlessly ripped from
- *	       Alexey Kuznetsov, <kuznet@ms2.inr.ac.ru>
+ * Authors:    J Hadi Salim(hadi@nortelnetworks.com)	
+ *             code ruthlessly ripped from 
+ *	       Alexey Kuznetsov, <kuznet@ms2.inr.ac.ru> 
  *
  */
 
@@ -21,7 +21,6 @@
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <string.h>
-#include <math.h>
 
 #include "utils.h"
 #include "tc_util.h"
@@ -47,44 +46,45 @@ static void explain(void)
 	    "[grio]\n");
 }
 
-static int init_gred(struct qdisc_util *qu, int argc, char **argv, 
-		     struct nlmsghdr *n)
+#define usage() return(-1)
+
+static int init_gred(struct qdisc_util *qu, int argc, char **argv, struct nlmsghdr *n)
 {
 
 	struct rtattr *tail;
-	struct tc_gred_sopt opt = { 0 };
-	int dps = 0;
-	int def_dp = -1;
+	struct tc_gred_sopt opt;
+	memset(&opt, 0, sizeof(struct tc_gred_sopt));
 
 	while (argc > 0) {
 		DPRINTF(stderr,"init_gred: invoked with %s\n",*argv);
 		if (strcmp(*argv, "DPs") == 0) {
 			NEXT_ARG();
 			DPRINTF(stderr,"init_gred: next_arg with %s\n",*argv);
-			dps = strtol(*argv, (char **)NULL, 10);
-			if (dps < 0 || dps >MAX_DPs) {
-				fprintf(stderr, "DPs =%d\n", dps);
+			opt.DPs=strtol(*argv, (char **)NULL, 10);
+			if (opt.DPs >MAX_DPs) { /* need a better error check */
+				fprintf(stderr, "DPs =%u \n",opt.DPs);
 				fprintf(stderr, "Illegal \"DPs\"\n");
 				fprintf(stderr, "GRED: only %d DPs are "
-					"currently supported\n",MAX_DPs);
+				    "currently supported\n",MAX_DPs);
 				return -1;
 			}
 		} else if (strcmp(*argv, "default") == 0) {
 			NEXT_ARG();
-			def_dp = strtol(*argv, (char **)NULL, 10);
-			if (dps == 0) {
+			opt.def_DP=strtol(*argv, (char **)NULL, 10);
+			if (!opt.DPs) {
 				fprintf(stderr, "\"default DP\" must be "
-					"defined after DPs\n");
+				    "defined after DPs\n");
 				return -1;
 			}
-			if (def_dp < 0 || def_dp > dps) {
-				fprintf(stderr, 
-					"\"default DP\" must be less than %d\n",
-					opt.DPs);
+			if (opt.def_DP>opt.DPs) {
+/*
+				fprintf(stderr, "\"default DP\" must be less than %d\nNote: DP runs from 0 to %d for %d DPs\n",opt.DPs,opt.DPs-1,opt.DPs);
+*/
+				fprintf(stderr, "\"default DP\" must be less than %d\n",opt.DPs);
 				return -1;
 			}
 		} else if (strcmp(*argv, "grio") == 0) {
-			opt.grio = 1;
+			opt.grio=1;
 		} else if (strcmp(*argv, "help") == 0) {
 			explain();
 			return -1;
@@ -94,23 +94,20 @@ static int init_gred(struct qdisc_util *qu, int argc, char **argv,
 			return -1;
 		}
 		argc--; argv++;
-	}
+}
 
-	if (!dps || def_dp == -1) {
-		fprintf(stderr, "Illegal gred setup parameters \n");
-		return -1;
-	}
-
-	opt.DPs = dps;
-	opt.def_DP = def_dp;
-
-	DPRINTF("TC_GRED: sending DPs=%d default=%d\n",opt.DPs,opt.def_DP);
+if ((!opt.DPs) || (!opt.def_DP))
+{
+	fprintf(stderr, "Illegal gred setup parameters \n");
+			return -1;
+}
+DPRINTF("TC_GRED: sending DPs=%d default=%d\n",opt.DPs,opt.def_DP);
 	n->nlmsg_flags|=NLM_F_CREATE;
 	tail = NLMSG_TAIL(n);
 	addattr_l(n, 1024, TCA_OPTIONS, NULL, 0);
 	addattr_l(n, 1024, TCA_GRED_DPS, &opt, sizeof(struct tc_gred_sopt));
 	tail->rta_len = (void *) NLMSG_TAIL(n) - (void *) tail;
-	return 0;
+return 0;
 }
 /*
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -126,7 +123,6 @@ static int gred_parse_opt(struct qdisc_util *qu, int argc, char **argv, struct n
 	int wlog;
 	__u8 sbuf[256];
 	struct rtattr *tail;
-	__u32 max_P;
 
 	memset(&opt, 0, sizeof(opt));
 
@@ -144,7 +140,7 @@ static int gred_parse_opt(struct qdisc_util *qu, int argc, char **argv, struct n
 				return -1;
 			}
 		return init_gred(qu,argc-1, argv+1,n);
-
+	         	
 		} else if (strcmp(*argv, "min") == 0) {
 			NEXT_ARG();
 			if (get_size(&opt.qth_min, *argv)) {
@@ -214,18 +210,17 @@ static int gred_parse_opt(struct qdisc_util *qu, int argc, char **argv, struct n
 		argc--; argv++;
 	}
 
+	if (!ok)
+		return 0;
+
 	if (rate == 0)
 		get_rate(&rate, "10Mbit");
 
-	if (!opt.qth_min || !opt.qth_max || !opt.limit || !avpkt ||
+	if (!opt.qth_min || !opt.qth_max || !burst || !opt.limit || !avpkt ||
 	    (opt.DP<0)) {
-		fprintf(stderr, "Required parameter (min, max, limit, "
-		    "avpkt, DP) is missing\n");
+		fprintf(stderr, "Required parameter (min, max, burst, limit, "
+		    "avpket, DP) is missing\n");
 		return -1;
-	}
-	if (!burst) {
-		burst = (2 * opt.qth_min + opt.qth_max) / (3 * avpkt);
-		fprintf(stderr, "GRED: set burst to %u\n", burst);
 	}
 
 	if ((wlog = tc_red_eval_ewma(opt.qth_min, burst, avpkt)) < 0) {
@@ -233,7 +228,7 @@ static int gred_parse_opt(struct qdisc_util *qu, int argc, char **argv, struct n
 		return -1;
 	}
 	if (wlog >= 10)
-		fprintf(stderr, "GRED: WARNING. Burst %d seems to be too "
+		fprintf(stderr, "GRED: WARNING. Burst %d seems to be to "
 		    "large.\n", burst);
 	opt.Wlog = wlog;
 	if ((wlog = tc_red_eval_P(opt.qth_min, opt.qth_max, probability)) < 0) {
@@ -253,17 +248,14 @@ static int gred_parse_opt(struct qdisc_util *qu, int argc, char **argv, struct n
 	addattr_l(n, 1024, TCA_OPTIONS, NULL, 0);
 	addattr_l(n, 1024, TCA_GRED_PARMS, &opt, sizeof(opt));
 	addattr_l(n, 1024, TCA_GRED_STAB, sbuf, 256);
-	max_P = probability * pow(2, 32);
-	addattr32(n, 1024, TCA_GRED_MAX_P, max_P);
 	tail->rta_len = (void *) NLMSG_TAIL(n) - (void *) tail;
 	return 0;
 }
 
 static int gred_print_opt(struct qdisc_util *qu, FILE *f, struct rtattr *opt)
 {
-	struct rtattr *tb[TCA_GRED_MAX + 1];
+	struct rtattr *tb[TCA_GRED_STAB+1];
 	struct tc_gred_qopt *qopt;
-	__u32 *max_p = NULL;
 	int i;
 	SPRINT_BUF(b1);
 	SPRINT_BUF(b2);
@@ -274,21 +266,17 @@ static int gred_print_opt(struct qdisc_util *qu, FILE *f, struct rtattr *opt)
 	if (opt == NULL)
 		return 0;
 
-	parse_rtattr_nested(tb, TCA_GRED_MAX, opt);
+	parse_rtattr_nested(tb, TCA_GRED_STAB, opt);
 
 	if (tb[TCA_GRED_PARMS] == NULL)
 		return -1;
-
-	if (tb[TCA_GRED_MAX_P] &&
-	    RTA_PAYLOAD(tb[TCA_GRED_MAX_P]) >= sizeof(__u32) * MAX_DPs)
-		max_p = RTA_DATA(tb[TCA_GRED_MAX_P]);
 
 	qopt = RTA_DATA(tb[TCA_GRED_PARMS]);
 	if (RTA_PAYLOAD(tb[TCA_GRED_PARMS])  < sizeof(*qopt)*MAX_DPs) {
 		fprintf(f,"\n GRED received message smaller than expected\n");
 		return -1;
 		}
-
+         
 /* Bad hack! should really return a proper message as shown above*/
 
 	for (i=0;i<MAX_DPs;i++, qopt++) {
@@ -311,12 +299,8 @@ static int gred_print_opt(struct qdisc_util *qu, FILE *f, struct rtattr *opt)
 				sprint_size(qopt->limit, b1),
 				sprint_size(qopt->qth_min, b2),
 				sprint_size(qopt->qth_max, b3));
-		fprintf(f, "ewma %u ", qopt->Wlog);
-		if (max_p)
-			fprintf(f, "probability %lg ", max_p[i] / pow(2, 32));
-		else
-			fprintf(f, "Plog %u ", qopt->Plog);
-		fprintf(f, "Scell_log %u", qopt->Scell_log);
+				fprintf(f, "ewma %u Plog %u Scell_log %u",
+				    qopt->Wlog, qopt->Plog, qopt->Scell_log);
 	}
 	return 0;
 }

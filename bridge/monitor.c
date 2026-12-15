@@ -92,24 +92,31 @@ int do_monitor(int argc, char **argv)
 	int lneigh=0;
 	int lmdb=0;
 
+	/* AVM: some subcommands are unsupported (untested) */
+	int unsupported = 0;
+
 	rtnl_close(&rth);
 
 	while (argc > 0) {
 		if (matches(*argv, "file") == 0) {
 			NEXT_ARG();
 			file = *argv;
+			unsupported++;
 		} else if (matches(*argv, "link") == 0) {
 			llink=1;
 			groups = 0;
+			unsupported++;
 		} else if (matches(*argv, "fdb") == 0) {
 			lneigh = 1;
 			groups = 0;
+			unsupported++;
 		} else if (matches(*argv, "mdb") == 0) {
 			lmdb = 1;
 			groups = 0;
 		} else if (strcmp(*argv, "all") == 0) {
 			groups = ~RTMGRP_TC;
 			prefix_banner=1;
+			unsupported++;
 		} else if (matches(*argv, "help") == 0) {
 			usage();
 		} else {
@@ -117,6 +124,11 @@ int do_monitor(int argc, char **argv)
 			exit(-1);
 		}
 		argc--;	argv++;
+	}
+
+	if (unsupported > 0) {
+		fprintf(stderr, "Some monitors are unsupported in this program version. Please make them work! (tmartitz)\n");
+		exit(-1);
 	}
 
 	if (llink)
@@ -132,15 +144,12 @@ int do_monitor(int argc, char **argv)
 
 	if (file) {
 		FILE *fp;
-		int err;
 		fp = fopen(file, "r");
 		if (fp == NULL) {
 			perror("Cannot fopen");
 			exit(-1);
 		}
-		err = rtnl_from_file(fp, accept_msg, stdout);
-		fclose(fp);
-		return err;
+		return rtnl_from_file(fp, accept_msg, stdout);
 	}
 
 	if (rtnl_open(&rth, groups) < 0)
