@@ -28,38 +28,21 @@ static void explain(void)
 	fprintf(stderr, "Usage: ... fw [ classid CLASSID ] [ police POLICE_SPEC ]\n");
 	fprintf(stderr, "       POLICE_SPEC := ... look at TBF\n");
 	fprintf(stderr, "       CLASSID := X:Y\n");
+	fprintf(stderr, "\nNOTE: CLASSID is parsed as hexadecimal input.\n");
 }
-
-#define usage() return(-1)
-
-/* zl added 2011-11-4*/
-int fw_get_mask(__u32 *h, const char *str)
-{
-	char *p;
-
-	*h = strtoul(str, &p, 16);
-	
-	if (*p != 0)
-		return -1;
-
-	return 0;
-}
-/* end--added */
 
 static int fw_parse_opt(struct filter_util *qu, char *handle, int argc, char **argv, struct nlmsghdr *n)
 {
 	struct tc_police tp;
 	struct tcmsg *t = NLMSG_DATA(n);
 	struct rtattr *tail;
+	__u32 mask = 0;
+	int mask_set = 0;
 
 	memset(&tp, 0, sizeof(tp));
 
-	tail = NLMSG_TAIL(n);
-	addattr_l(n, 4096, TCA_OPTIONS, NULL, 0);
-
 	if (handle) {
 		char *slash;
-		__u32 mask = 0;
 		if ((slash = strchr(handle, '/')) != NULL)
 			*slash = '\0';
 		if (get_u32(&t->tcm_handle, handle, 0)) {
@@ -71,12 +54,18 @@ static int fw_parse_opt(struct filter_util *qu, char *handle, int argc, char **a
 				fprintf(stderr, "Illegal \"handle\" mask\n");
 				return -1;
 			}
-			addattr32(n, MAX_MSG, TCA_FW_MASK, mask);
+			mask_set = 1;
 		}
 	}
 
 	if (argc == 0)
 		return 0;
+
+	tail = NLMSG_TAIL(n);
+	addattr_l(n, 4096, TCA_OPTIONS, NULL, 0);
+
+	if (mask_set)
+		addattr32(n, MAX_MSG, TCA_FW_MASK, mask);
 
 	while (argc > 0) {
 		if (matches(*argv, "classid") == 0 ||
@@ -113,23 +102,7 @@ static int fw_parse_opt(struct filter_util *qu, char *handle, int argc, char **a
 			}
 			strncpy(d, *argv, sizeof (d) - 1);
 			addattr_l(n, MAX_MSG, TCA_FW_INDEV, d, strlen(d) + 1);
-		} 
-		/* zl added 2011-11-4*/
-		else if (strcmp(*argv, "mask") == 0)
-		{
-		    unsigned mask;
-			NEXT_ARG();
-			if (fw_get_mask(&mask, *argv)) {
-				fprintf(stderr, "Illegal \"mask\"\n");
-				return -1;
-			}
-			if (0xFFFFFFFF != mask)
-			{
-			    addattr_l(n, 4096, TCA_FW_MASK, &mask, 4);
-			}
-		}
-		/* end--added */
-		else if (strcmp(*argv, "help") == 0) {
+		} else if (strcmp(*argv, "help") == 0) {
 			explain();
 			return -1;
 		} else {
