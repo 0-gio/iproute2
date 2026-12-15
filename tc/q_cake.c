@@ -20,9 +20,7 @@
 #include <inttypes.h>
 
 #include "utils.h"
-#include "json_print.h"
 #include "tc_util.h"
-#include <avm/avm_pa/pkt_sched_cake.h>
 
 struct cake_preset {
 	char *name;
@@ -90,7 +88,7 @@ static void explain(void)
 }
 
 static int cake_parse_opt(struct qdisc_util *qu, int argc, char **argv,
-			  struct nlmsghdr *n)
+			  struct nlmsghdr *n, const char *dev)
 {
 	struct cake_preset *preset, *preset_set = NULL;
 	bool overhead_override = false;
