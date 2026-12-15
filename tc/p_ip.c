@@ -156,6 +156,7 @@ done:
 }
 
 struct m_pedit_util p_pedit_ip = {
-	.id = "ip",
-	.parse_peopt = parse_ip,
+	NULL,
+	"ip",
+	parse_ip,
 };
