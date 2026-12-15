@@ -91,8 +91,7 @@ snapshot:
 
 clean:
 	@for i in $(SUBDIRS) doc; \
-	do if [ -f Config ]; then $(MAKE) $(MFLAGS) -C $$i clean; fi; done
-	rm -f Config
+	do $(MAKE) $(MFLAGS) -C $$i clean; done
 
 clobber:
 	touch Config

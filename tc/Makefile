@@ -77,10 +77,6 @@ ifeq ($(AVM_LLQ) ,y)
 TCMODULES += q_llq.o
 endif
 
-ifeq ($(HAVE_TAFILTER) ,y)
-  TCMODULES += f_tafilter.o
-endif
-
 TCSO :=
 ifeq ($(TC_CONFIG_ATM),y)
   TCSO += q_atm.so

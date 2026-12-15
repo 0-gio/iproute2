@@ -331,28 +331,6 @@ EOF
     rm -f $TMPDIR/dbtest.c $TMPDIR/dbtest
 }
 
-check_tafilter()
-{
-        cat >$TMPDIR/tafilter_test.c <<EOF
-#include <avm/tafilter_api.h>
-int main(void) {
-#if defined(TCA_HAVE_TAFILTER)
-    return 0;
-#else
-    #error no kernel support for tafilter
-#endif
-}
-EOF
-        if $CC -I$INCLUDE -o $TMPDIR/tafilter_test $TMPDIR/tafilter_test.c
-	then
-		echo "HAVE_TAFILTER:=y" >>Config
-		echo "yes"
-	else
-		echo "no"
-	fi
-	rm -f $TMPDIR/tafilter_test.c $TMPDIR/tafilter_test
-}
-
 quiet_config()
 {
 	cat <<EOF
@@ -410,9 +388,6 @@ echo "TC schedulers"
 
 echo -n " ATM	"
 check_atm
-
-echo -n " TAFILTER   "
-check_tafilter
 
 check_xtables
 if ! grep -q TC_CONFIG_NO_XT Config
