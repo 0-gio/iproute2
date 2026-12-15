@@ -70,7 +70,6 @@ __PF(X25,x25)
 #ifdef ARPHRD_HWX25
 __PF(HWX25,hwx25)
 #endif
-__PF(CAN,can)
 __PF(PPP,ppp)
 __PF(HDLC,hdlc)
 __PF(LAPB,lapb)
@@ -118,12 +117,6 @@ __PF(IEEE802_TR,tr)
 #endif
 #ifdef ARPHRD_IEEE80211
 __PF(IEEE80211,ieee802.11)
-#endif
-#ifdef ARPHRD_IEEE80211_PRISM
-__PF(IEEE80211_PRISM,ieee802.11/prism)
-#endif
-#ifdef ARPHRD_IEEE80211_RADIOTAP
-__PF(IEEE80211_RADIOTAP,ieee802.11/radiotap)
 #endif
 #ifdef ARPHRD_VOID
 __PF(VOID,void)

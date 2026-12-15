@@ -117,7 +117,6 @@ static char * rtnl_rtprot_tab[256] = {
 	[RTPROT_DNROUTED] = "dnrouted",
 	[RTPROT_XORP] = "xorp",
 	[RTPROT_NTK] = "ntk",
-	[RTPROT_DHCP] = "dhcp",
 };
 
 
@@ -334,7 +333,7 @@ char * rtnl_rttable_n2a(__u32 id, char *buf, int len)
 {
 	struct rtnl_hash_entry *entry;
 
-	if (id > RT_TABLE_MAX) {
+	if (id >= RT_TABLE_MAX) {
 		snprintf(buf, len, "%u", id);
 		return buf;
 	}
