@@ -195,152 +195,89 @@ static FILE *ephemeral_ports_open(void)
 	return generic_proc_open("PROC_IP_LOCAL_PORT_RANGE", "sys/net/ipv4/ip_local_port_range");
 }
 
-struct user_ent {
-	struct user_ent	*next;
-	unsigned int	ino;
-	int		pid;
-	int		fd;
-	char		process[0];
-};
-
-#define USER_ENT_HASH_SIZE	256
-struct user_ent *user_ent_hash[USER_ENT_HASH_SIZE];
-
-static int user_ent_hashfn(unsigned int ino)
+int find_users(unsigned ino, char *buf, int buflen)
 {
-	int val = (ino >> 24) ^ (ino >> 16) ^ (ino >> 8) ^ ino;
-
-	return val & (USER_ENT_HASH_SIZE - 1);
-}
-
-static void user_ent_add(unsigned int ino, const char *process, int pid, int fd)
-{
-	struct user_ent *p, **pp;
-	int str_len;
-
-	str_len = strlen(process) + 1;
-	p = malloc(sizeof(struct user_ent) + str_len);
-	if (!p)
-		abort();
-	p->next = NULL;
-	p->ino = ino;
-	p->pid = pid;
-	p->fd = fd;
-	strcpy(p->process, process);
-
-	pp = &user_ent_hash[user_ent_hashfn(ino)];
-	p->next = *pp;
-	*pp = p;
-}
-
-static void user_ent_hash_build(void)
-{
-	const char *root = getenv("PROC_ROOT") ? : "/proc/";
-	struct dirent *d;
+	char pattern[64];
+	int  pattern_len;
+	char *ptr = buf;
 	char name[1024];
-	int nameoff;
 	DIR *dir;
+	struct dirent *d;
+	int cnt = 0;
+	int nameoff;
 
-	strcpy(name, root);
-	if (strlen(name) == 0 || name[strlen(name)-1] != '/')
+	if (!ino)
+		return 0;
+
+	sprintf(pattern, "socket:[%u]", ino);
+	pattern_len = strlen(pattern);
+
+	strncpy(name, getenv("PROC_ROOT") ? : "/proc/", sizeof(name)/2);
+	name[sizeof(name)/2] = 0;
+	if (strlen(name) == 0 ||
+	    name[strlen(name)-1] != '/')
 		strcat(name, "/");
-
 	nameoff = strlen(name);
-
-	dir = opendir(name);
-	if (!dir)
-		return;
+	if ((dir = opendir(name)) == NULL)
+		return 0;
 
 	while ((d = readdir(dir)) != NULL) {
-		struct dirent *d1;
-		char process[16];
-		int pid, pos;
 		DIR *dir1;
+		struct dirent *d1;
+		int pid;
+		int pos;
 		char crap;
+		char process[16];
 
 		if (sscanf(d->d_name, "%d%c", &pid, &crap) != 1)
 			continue;
 
-		sprintf(name + nameoff, "%d/fd/", pid);
+		sprintf(name+nameoff, "%d/fd/", pid);
 		pos = strlen(name);
 		if ((dir1 = opendir(name)) == NULL)
 			continue;
 
-		process[0] = '\0';
+		process[0] = 0;
 
 		while ((d1 = readdir(dir1)) != NULL) {
-			const char *pattern = "socket:[";
-			unsigned int ino;
+			int fd, n;
 			char lnk[64];
-			int fd;
-			ssize_t link_len;
 
 			if (sscanf(d1->d_name, "%d%c", &fd, &crap) != 1)
 				continue;
 
 			sprintf(name+pos, "%d", fd);
-
-			link_len = readlink(name, lnk, sizeof(lnk)-1);
-			if (link_len == -1)
-				continue;
-			lnk[link_len] = '\0';
-
-			if (strncmp(lnk, pattern, strlen(pattern)))
+			n = readlink(name, lnk, sizeof(lnk)-1);
+			if (n != pattern_len ||
+			    memcmp(lnk, pattern, n))
 				continue;
 
-			sscanf(lnk, "socket:[%u]", &ino);
+			if (ptr-buf >= buflen-1)
+				break;
 
-			if (process[0] == '\0') {
+			if (process[0] == 0) {
 				char tmp[1024];
 				FILE *fp;
-
-				snprintf(tmp, sizeof(tmp), "%s/%d/stat", root, pid);
+				snprintf(tmp, sizeof(tmp), "%s/%d/stat",
+					 getenv("PROC_ROOT") ? : "/proc", pid);
 				if ((fp = fopen(tmp, "r")) != NULL) {
 					fscanf(fp, "%*d (%[^)])", process);
 					fclose(fp);
 				}
 			}
 
-			user_ent_add(ino, process, pid, fd);
+			snprintf(ptr, buflen-(ptr-buf), "(\"%s\",%d,%d),", process, pid, fd);
+			ptr += strlen(ptr);
+			cnt++;
 		}
 		closedir(dir1);
 	}
 	closedir(dir);
-}
-
-int find_users(unsigned ino, char *buf, int buflen)
-{
-	struct user_ent *p;
-	int cnt = 0;
-	char *ptr;
-
-	if (!ino)
-		return 0;
-
-	p = user_ent_hash[user_ent_hashfn(ino)];
-	ptr = buf;
-	while (p) {
-		if (p->ino != ino)
-			goto next;
-
-		if (ptr - buf >= buflen - 1)
-			break;
-
-		snprintf(ptr, buflen - (ptr - buf),
-			 "(\"%s\",%d,%d),",
-			 p->process, p->pid, p->fd);
-		ptr += strlen(ptr);
-		cnt++;
-
-	next:
-		p = p->next;
-	}
-
 	if (ptr != buf)
-		ptr[-1] = '\0';
-
+		ptr[-1] = 0;
 	return cnt;
 }
+
 
 /* Get stats from slab */
 
@@ -483,7 +420,7 @@ const char *print_ms_timer(int timeout)
 
 const char *print_hz_timer(int timeout)
 {
-	int hz = get_user_hz();
+	int hz = get_hz();
 	return print_ms_timer(((timeout*1000) + hz-1)/hz);
 }
 
@@ -524,7 +461,6 @@ void init_service_resolver(void)
 				}
 			}
 		}
-		pclose(fp);
 	}
 }
 
@@ -810,7 +746,7 @@ static int ssfilter_bytecompile(struct ssfilter *f, char **bytecode)
 	{
 		if (!(*bytecode=malloc(4))) abort();
 		((struct inet_diag_bc_op*)*bytecode)[0] = (struct inet_diag_bc_op){ INET_DIAG_BC_AUTO, 4, 8 };
-		return 4;
+		return 8;
 	}
 		case SSF_DCOND:
 		case SSF_SCOND:
@@ -1255,11 +1191,10 @@ static int tcp_show_line(char *line, const struct filter *f, int family)
 		}
 	}
 	if (show_tcpinfo) {
-		int hz = get_user_hz();
-		if (s.rto && s.rto != 3*hz)
-			printf(" rto:%g", (double)s.rto/hz);
+		if (s.rto && s.rto != 3*get_hz())
+			printf(" rto:%g", (double)s.rto/get_hz());
 		if (s.ato)
-			printf(" ato:%g", (double)s.ato/hz);
+			printf(" ato:%g", (double)s.ato/get_hz());
 		if (s.cwnd != 2)
 			printf(" cwnd:%d", s.cwnd);
 		if (s.ssthresh != -1)
@@ -1366,7 +1301,7 @@ static void tcp_show_info(const struct nlmsghdr *nlh, struct inet_diag_msg *r)
 		}
 
 		if (tb[INET_DIAG_CONG])
-			printf(" %s", (char *) RTA_DATA(tb[INET_DIAG_CONG]));
+			printf("%s", (char *) RTA_DATA(tb[INET_DIAG_CONG]));
 
 		if (info->tcpi_options & TCPI_OPT_WSCALE)
 			printf(" wscale:%d,%d", info->tcpi_snd_wscale,
@@ -1457,10 +1392,9 @@ static int tcp_show_sock(struct nlmsghdr *nlh, struct filter *f)
 		if (r->idiag_uid)
 			printf(" uid:%u", (unsigned)r->idiag_uid);
 		printf(" ino:%u", r->idiag_inode);
-		printf(" sk:");
+		printf(" sk:%08x", r->id.idiag_cookie[0]);
 		if (r->id.idiag_cookie[1] != 0)
 			printf("%08x", r->id.idiag_cookie[1]);
- 		printf("%08x", r->id.idiag_cookie[0]);
 	}
 	if (show_mem || show_tcpinfo) {
 		printf("\n\t");
@@ -1568,7 +1502,6 @@ static int tcp_show_netlink(struct filter *f, FILE *dump_fp, int socktype)
 		h = (struct nlmsghdr*)buf;
 		while (NLMSG_OK(h, status)) {
 			int err;
-			struct inet_diag_msg *r = NLMSG_DATA(h);
 
 			if (/*h->nlmsg_pid != rth->local.nl_pid ||*/
 			    h->nlmsg_seq != 123456)
@@ -1587,10 +1520,6 @@ static int tcp_show_netlink(struct filter *f, FILE *dump_fp, int socktype)
 				return 0;
 			}
 			if (!dump_fp) {
-				if (!(f->families & (1<<r->idiag_family))) {
-					h = NLMSG_NEXT(h, status);
-					continue;
-				}
 				err = tcp_show_sock(h, NULL);
 				if (err < 0)
 					return err;
@@ -1712,7 +1641,7 @@ static int tcp_show(struct filter *f, int socktype)
 	}
 
 	if (f->families & (1<<AF_INET)) {
-		if ((fp = net_tcp_open()) == NULL)
+		if ((fp = net_tcp_open()) < 0)
 			goto outerr;
 
 		setbuffer(fp, buf, bufsize);
@@ -1722,7 +1651,7 @@ static int tcp_show(struct filter *f, int socktype)
 	}
 
 	if ((f->families & (1<<AF_INET6)) &&
-	    (fp = net_tcp6_open()) != NULL) {
+	    (fp = net_tcp6_open()) >= 0) {
 		setbuffer(fp, buf, bufsize);
 		if (generic_record_read(fp, tcp_show_line, f, AF_INET6))
 			goto outerr;
@@ -1844,7 +1773,7 @@ int udp_show(struct filter *f)
 	dg_proto = UDP_PROTO;
 
 	if (f->families&(1<<AF_INET)) {
-		if ((fp = net_udp_open()) == NULL)
+		if ((fp = net_udp_open()) < 0)
 			goto outerr;
 		if (generic_record_read(fp, dgram_show_line, f, AF_INET))
 			goto outerr;
@@ -1852,7 +1781,7 @@ int udp_show(struct filter *f)
 	}
 
 	if ((f->families&(1<<AF_INET6)) &&
-	    (fp = net_udp6_open()) != NULL) {
+	    (fp = net_udp6_open()) >= 0) {
 		if (generic_record_read(fp, dgram_show_line, f, AF_INET6))
 			goto outerr;
 		fclose(fp);
@@ -1876,7 +1805,7 @@ int raw_show(struct filter *f)
 	dg_proto = RAW_PROTO;
 
 	if (f->families&(1<<AF_INET)) {
-		if ((fp = net_raw_open()) == NULL)
+		if ((fp = net_raw_open()) < 0)
 			goto outerr;
 		if (generic_record_read(fp, dgram_show_line, f, AF_INET))
 			goto outerr;
@@ -1884,7 +1813,7 @@ int raw_show(struct filter *f)
 	}
 
 	if ((f->families&(1<<AF_INET6)) &&
-	    (fp = net_raw6_open()) != NULL) {
+	    (fp = net_raw6_open()) >= 0) {
 		if (generic_record_read(fp, dgram_show_line, f, AF_INET6))
 			goto outerr;
 		fclose(fp);
@@ -2395,9 +2324,12 @@ int print_summary(void)
 	return 0;
 }
 
-static void _usage(FILE *dest)
+
+static void usage(void) __attribute__((noreturn));
+
+static void usage(void)
 {
-	fprintf(dest,
+	fprintf(stderr,
 "Usage: ss [ OPTIONS ]\n"
 "       ss [ OPTIONS ] [ FILTER ]\n"
 "   -h, --help		this message\n"
@@ -2423,26 +2355,12 @@ static void _usage(FILE *dest)
 "   -x, --unix		display only Unix domain sockets\n"
 "   -f, --family=FAMILY display sockets of type FAMILY\n"
 "\n"
-"   -A, --query=QUERY, --socket=QUERY\n"
+"   -A, --query=QUERY\n"
 "       QUERY := {all|inet|tcp|udp|raw|unix|packet|netlink}[,QUERY]\n"
 "\n"
-"   -D, --diag=FILE     Dump raw information about TCP sockets to FILE\n"
 "   -F, --filter=FILE   read filter information from FILE\n"
 "       FILTER := [ state TCP-STATE ] [ EXPRESSION ]\n"
 		);
-}
-
-static void help(void) __attribute__((noreturn));
-static void help(void)
-{
-	_usage(stdout);
-	exit(0);
-}
-
-static void usage(void) __attribute__((noreturn));
-static void usage(void)
-{
-	_usage(stderr);
 	exit(-1);
 }
 
@@ -2494,9 +2412,8 @@ static const struct option long_opts[] = {
 	{ "packet", 0, 0, '0' },
 	{ "family", 1, 0, 'f' },
 	{ "socket", 1, 0, 'A' },
-	{ "query", 1, 0, 'A' },
 	{ "summary", 0, 0, 's' },
-	{ "diag", 1, 0, 'D' },
+	{ "diag", 0, 0, 'D' },
 	{ "filter", 1, 0, 'F' },
 	{ "version", 0, 0, 'V' },
 	{ "help", 0, 0, 'h' },
@@ -2542,7 +2459,6 @@ int main(int argc, char *argv[])
 			break;
 		case 'p':
 			show_users++;
-			user_ent_hash_build();
 			break;
 		case 'd':
 			current_filter.dbs |= (1<<DCCP_DB);
@@ -2568,7 +2484,7 @@ int main(int argc, char *argv[])
 			current_filter.states = SS_ALL;
 			break;
 		case 'l':
-			current_filter.states = (1<<SS_LISTEN) | (1<<SS_CLOSE);
+			current_filter.states = (1<<SS_LISTEN);
 			break;
 		case '4':
 			preferred_family = AF_INET;
@@ -2591,7 +2507,7 @@ int main(int argc, char *argv[])
 			else if (strcmp(optarg, "netlink") == 0)
 				preferred_family = AF_NETLINK;
 			else if (strcmp(optarg, "help") == 0)
-				help();
+				usage();
 			else {
 				fprintf(stderr, "ss: \"%s\" is invalid family\n", optarg);
 				usage();
@@ -2673,7 +2589,6 @@ int main(int argc, char *argv[])
 			exit(0);
 		case 'h':
 		case '?':
-			help();
 		default:
 			usage();
 		}
@@ -2706,7 +2621,9 @@ int main(int argc, char *argv[])
 		int mask2;
 		if (preferred_family == AF_INET ||
 		    preferred_family == AF_INET6) {
-			mask2= current_filter.dbs;
+			mask2= (1<<TCP_DB);
+			if (!do_default)
+				mask2 = (1<<UDP_DB)|(1<<RAW_DB);
 		} else if (preferred_family == AF_PACKET) {
 			mask2 = PACKET_DBM;
 		} else if (preferred_family == AF_UNIX) {

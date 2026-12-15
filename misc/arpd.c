@@ -94,7 +94,7 @@ int broadcast_burst = 3000;
 void usage(void)
 {
 	fprintf(stderr,
-"Usage: arpd [ -lkh? ] [ -a N ] [ -b dbase ] [ -B number ] [ -f file ] [ -n time ] [ -R rate ] [ interfaces ]\n");
+"Usage: arpd [ -lk ] [ -a N ] [ -b dbase ] [ -f file ] [ interfaces ]\n");
 	exit(1);
 }
 
@@ -775,9 +775,27 @@ int main(int argc, char **argv)
 
 	load_initial_table();
 
-	if (daemon(0, 0)) {
-		perror("arpd: daemon");
-		goto do_abort;
+	if (1) {
+		int fd;
+		pid_t pid = fork();
+
+		if (pid > 0)
+			_exit(0);
+		if (pid < 0) {
+			perror("arpd: fork");
+			goto do_abort;
+		}
+
+		chdir("/");
+		fd = open("/dev/null", O_RDWR);
+		if (fd >= 0) {
+			dup2(fd, 0);
+			dup2(fd, 1);
+			dup2(fd, 2);
+			if (fd > 2)
+				close(fd);
+		}
+		setsid();
 	}
 
 	openlog("arpd", LOG_PID | LOG_CONS, LOG_DAEMON);
