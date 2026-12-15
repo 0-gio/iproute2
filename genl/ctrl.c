@@ -104,7 +104,7 @@ int genl_ctrl_resolve_family(const char *family)
 			goto errout;
 		}
 
-		ret = rta_getattr_u16(tb[CTRL_ATTR_FAMILY_ID]);
+		ret = *(__u16 *) RTA_DATA(tb[CTRL_ATTR_FAMILY_ID]);
 	}
 
 errout:
@@ -112,7 +112,7 @@ errout:
 	return ret;
 }
 
-static void print_ctrl_cmd_flags(FILE *fp, __u32 fl)
+void print_ctrl_cmd_flags(FILE *fp, __u32 fl)
 {
 	fprintf(fp, "\n\t\tCapabilities (0x%x):\n ", fl);
 	if (!fl) {
@@ -399,7 +399,7 @@ static int parse_ctrl(struct genl_util *a, int argc, char **argv)
 	if (matches(*argv, "help") == 0)
 		return usage();
 
-	fprintf(stderr, "ctrl command \"%s\" is unknown, try \"ctrl help\".\n",
+	fprintf(stderr, "ctrl command \"%s\" is unknown, try \"ctrl -help\".\n",
 		*argv);
 
 	return -1;

@@ -52,7 +52,7 @@ static void usage(void)
 	exit(-1);
 }
 
-static int nud_state_a2n(unsigned *state, const char *arg)
+int nud_state_a2n(unsigned *state, char *arg)
 {
 	if (matches(arg, "permanent") == 0)
 		*state = NUD_PERMANENT;
@@ -95,9 +95,9 @@ static int flush_update(void)
 static int ipneigh_modify(int cmd, int flags, int argc, char **argv)
 {
 	struct {
-		struct nlmsghdr	n;
-		struct ndmsg		ndm;
-		char  			buf[256];
+		struct nlmsghdr 	n;
+		struct ndmsg 		ndm;
+		char   			buf[256];
 	} req;
 	char  *d = NULL;
 	int dst_ok = 0;
@@ -157,19 +157,14 @@ static int ipneigh_modify(int cmd, int flags, int argc, char **argv)
 		exit(-1);
 	}
 	req.ndm.ndm_family = dst.family;
-	if (addattr_l(&req.n, sizeof(req), NDA_DST, &dst.data, dst.bytelen) < 0)
-		return -1;
+	addattr_l(&req.n, sizeof(req), NDA_DST, &dst.data, dst.bytelen);
 
 	if (lla && strcmp(lla, "null")) {
 		char llabuf[20];
 		int l;
 
 		l = ll_addr_a2n(llabuf, sizeof(llabuf), lla);
-		if (l < 0)
-			return -1;
-
-		if (addattr_l(&req.n, sizeof(req), NDA_LLADDR, llabuf, l) < 0)
-			return -1;
+		addattr_l(&req.n, sizeof(req), NDA_LLADDR, llabuf, l);
 	}
 
 	ll_init_map(&rth);
@@ -194,8 +189,7 @@ int print_neigh(const struct sockaddr_nl *who, struct nlmsghdr *n, void *arg)
 	struct rtattr * tb[NDA_MAX+1];
 	char abuf[256];
 
-	if (n->nlmsg_type != RTM_NEWNEIGH && n->nlmsg_type != RTM_DELNEIGH &&
-	    n->nlmsg_type != RTM_GETNEIGH) {
+	if (n->nlmsg_type != RTM_NEWNEIGH && n->nlmsg_type != RTM_DELNEIGH) {
 		fprintf(stderr, "Not RTM_NEWNEIGH: %08x %08x %08x\n",
 			n->nlmsg_len, n->nlmsg_type, n->nlmsg_flags);
 
@@ -255,10 +249,6 @@ int print_neigh(const struct sockaddr_nl *who, struct nlmsghdr *n, void *arg)
 			return 0;
 	}
 
-	if (n->nlmsg_type == RTM_DELNEIGH)
-		fprintf(fp, "delete ");
-	else if (n->nlmsg_type == RTM_GETNEIGH)
-		fprintf(fp, "miss ");
 	if (tb[NDA_DST]) {
 		fprintf(fp, "%s ",
 			format_host(r->ndm_family,
@@ -292,7 +282,7 @@ int print_neigh(const struct sockaddr_nl *who, struct nlmsghdr *n, void *arg)
 	}
 
 	if (tb[NDA_PROBES] && show_stats) {
-		__u32 p = rta_getattr_u32(tb[NDA_PROBES]);
+		__u32 p = *(__u32 *) RTA_DATA(tb[NDA_PROBES]);
 		fprintf(fp, " probes %u", p);
 	}
 
@@ -318,20 +308,19 @@ int print_neigh(const struct sockaddr_nl *who, struct nlmsghdr *n, void *arg)
 	return 0;
 }
 
-void ipneigh_reset_filter(int ifindex)
+void ipneigh_reset_filter()
 {
 	memset(&filter, 0, sizeof(filter));
 	filter.state = ~0;
-	filter.index = ifindex;
 }
 
-static int do_show_or_flush(int argc, char **argv, int flush)
+int do_show_or_flush(int argc, char **argv, int flush)
 {
 	char *filter_dev = NULL;
 	int state_given = 0;
 	struct ndmsg ndm = { 0 };
 
-	ipneigh_reset_filter(0);
+	ipneigh_reset_filter();
 
 	if (!filter.family)
 		filter.family = preferred_family;
