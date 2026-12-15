@@ -20,7 +20,6 @@
 #include <arpa/inet.h>
 #include <string.h>
 #include <linux/if.h>
-#include <limits.h> /* LONG_MIN, LONG_MAX */
 
 #include "utils.h"
 #include "tc_util.h"
