@@ -1,7 +1,6 @@
-# SPDX-License-Identifier: GPL-2.0
 GENLOBJ=genl.o
 
-include ../config.mk
+include ../Config
 SHARED_LIBS ?= y
 
 CFLAGS += -fno-strict-aliasing
