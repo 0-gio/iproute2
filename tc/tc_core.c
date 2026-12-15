@@ -22,119 +22,206 @@
 #include <string.h>
 
 #include "tc_core.h"
+#include <linux/atm.h>
 
-static __u32 t2us=1;
-static __u32 us2t=1;
 static double tick_in_usec = 1;
-static unsigned tab_size;
+static double clock_factor = 1;
 
-long tc_core_usec2tick(long usec)
+int tc_core_time2big(unsigned time)
 {
-	return usec*tick_in_usec;
+	__u64 t = time;
+
+	t *= tick_in_usec;
+	return (t >> 32) != 0;
 }
 
-long tc_core_tick2usec(long tick)
+
+unsigned tc_core_time2tick(unsigned time)
+{
+	return time*tick_in_usec;
+}
+
+unsigned tc_core_tick2time(unsigned tick)
 {
 	return tick/tick_in_usec;
 }
 
+unsigned tc_core_time2ktime(unsigned time)
+{
+	return time * clock_factor;
+}
+
+unsigned tc_core_ktime2time(unsigned ktime)
+{
+	return ktime / clock_factor;
+}
+
 unsigned tc_calc_xmittime(unsigned rate, unsigned size)
 {
-	return tc_core_usec2tick(1000000*((double)size/rate));
+	return tc_core_time2tick(TIME_UNITS_PER_SEC*((double)size/rate));
 }
+
+unsigned tc_calc_xmitsize(unsigned rate, unsigned ticks)
+{
+	return ((double)rate*tc_core_tick2time(ticks))/TIME_UNITS_PER_SEC;
+}
+
+/*
+ * The align to ATM cells is used for determining the (ATM) SAR
+ * alignment overhead at the ATM layer. (SAR = Segmentation And
+ * Reassembly).  This is for example needed when scheduling packet on
+ * an ADSL connection.  Note that the extra ATM-AAL overhead is _not_
+ * included in this calculation. This overhead is added in the kernel
+ * before doing the rate table lookup, as this gives better precision
+ * (as the table will always be aligned for 48 bytes).
+ *  --Hawk, d.7/11-2004. <hawk@diku.dk>
+ */
+static unsigned tc_align_to_atm(unsigned size)
+{
+	int linksize, cells;
+	cells = size / ATM_CELL_PAYLOAD;
+	if ((size % ATM_CELL_PAYLOAD) > 0)
+		cells++;
+
+	linksize = cells * ATM_CELL_SIZE; /* Use full cell size to add ATM tax */
+	return linksize;
+}
+
+static unsigned tc_adjust_size(unsigned sz, unsigned mpu, enum link_layer linklayer)
+{
+	if (sz < mpu)
+		sz = mpu;
+
+	switch (linklayer) {
+	case LINKLAYER_ATM:
+		return tc_align_to_atm(sz);
+	case LINKLAYER_ETHERNET:
+	default:
+		// No size adjustments on Ethernet
+		return sz;
+	}
+}
+
+/* Notice, the rate table calculated here, have gotten replaced in the
+ * kernel and is no-longer used for lookups.
+ *
+ * This happened in kernel release v3.8 caused by kernel
+ *  - commit 56b765b79 ("htb: improved accuracy at high rates").
+ * This change unfortunately caused breakage of tc overhead and
+ * linklayer parameters.
+ *
+ * Kernel overhead handling got fixed in kernel v3.10 by
+ * - commit 01cb71d2d47 (net_sched: restore "overhead xxx" handling)
+ *
+ * Kernel linklayer handling got fixed in kernel v3.11 by
+ * - commit 8a8e3d84b17 (net_sched: restore "linklayer atm" handling)
+ */
 
 /*
    rtab[pkt_len>>cell_log] = pkt_xmit_time
  */
 
-int tc_calc_rtable(unsigned bps, __u32 *rtab, int cell_log, unsigned cell_overhead, unsigned packet_overhead, unsigned mtu,
-		   unsigned mpu)
+int tc_calc_rtable(struct tc_ratespec *r, __u32 *rtab,
+		   int cell_log, unsigned mtu,
+		   enum link_layer linklayer)
 {
 	int i;
-	unsigned overhead = (mpu >> 8) & 0xFF;
-	unsigned cell_size = 0x1;
-	unsigned cell_log_as_potence = 0;
-	mpu = mpu & 0xFF;
-	
+	unsigned sz;
+	unsigned bps = r->rate;
+	unsigned mpu = r->mpu;
 
-	printf("\ntc_calc_rtable initial: bps=%u, cell_log=%d, cell_overhead=%d, packet_overhead=%d, mtu=%d, mpu=%d, overhead=%d", 
-	       bps, cell_log, cell_overhead, packet_overhead, mtu, mpu, overhead);
-
-	if (overhead && packet_overhead) {
-		printf("\nignore overhead in mpu (mpu&0xff00=%d), take packet_overhead (%d)!!!\n", overhead, packet_overhead);
-		overhead = packet_overhead;
-	}
-	if (!overhead) 
-		overhead = packet_overhead;
-		
+	if (mtu == 0)
+		mtu = 2047;
 
 	if (cell_log < 0) {
-		cell_log_as_potence = 0;
-		while ((mtu>>cell_log_as_potence) > 255)
-			cell_log_as_potence++;
-	} else {
-		/* test for 2^n for cell_log (1,2,4,8,..) */
-		int i;		
-		for (i=0; i<32; i++) {
-			if ((1<<i) == cell_log) {
-				cell_log_as_potence = i;
-				break;
-			}
-		}
-		if (i >= 32) { /* cell_log is not 2^n -> search for the best 2^n */
-			int last_celllog = 0;
-			for (i=0; i<32; i++) {
-				if((cell_log%(1<<i)) == 0) {
-					last_celllog = i;
-					cell_log_as_potence = i;
-				} else {
-					cell_log_as_potence = last_celllog;
-					break;
-				}
-			}
-		}
-		
-		
+		cell_log = 0;
+		while ((mtu >> cell_log) > 255)
+			cell_log++;
 	}
-	cell_size = cell_size << cell_log_as_potence;
-	if (cell_log < 0)
-		cell_log = cell_size;
-        tab_size = (mtu/cell_size) + 1;//(int)(mtu / 48) + 1; // hier ev. die +1 bei Vielfachen von 48 weglassen
-        if (cell_overhead && cell_log) {
-        	double bps_ch = ((double)bps)*((double)(cell_log)/(double)(cell_log+cell_overhead));
-	        //bps = (int)(((double)bps)*48/53); // ca 10%
-		printf("\ntc_calc_rtable change bps(%d->%d)", (int)bps, (int)bps_ch);
-	        bps = (int)bps_ch; 
-        }
 
-	printf("\ntc_calc_rtable calcul.: bps=%u, cell_log=%d, cell_overhead=%d, packet_overhead=%d, mtu=%d, mpu=%d", 
-	       bps, cell_log, cell_overhead, packet_overhead, mtu, mpu);
-	for (i=0; i<tab_size; i++) {
-		unsigned sz = (i<<cell_log_as_potence);
-		if (overhead)
-			sz += overhead;
-		if (sz < mpu)
-			sz = mpu;
-		//sz = ((sz / 48) * 48) + 48;
-		sz = ((sz / cell_log) * cell_log) + cell_log;
-		rtab[i] = tc_core_usec2tick(1000000*((double)sz/bps));
+	for (i=0; i<256; i++) {
+		sz = tc_adjust_size((i + 1) << cell_log, mpu, linklayer);
+		rtab[i] = tc_calc_xmittime(bps, sz);
 	}
-	printf("\ntc_calc_rtable: cell_log_as_potence=%d\n", cell_log_as_potence);
-	return cell_log_as_potence;
+
+	r->cell_align=-1; // Due to the sz calc
+	r->cell_log=cell_log;
+	r->linklayer = (linklayer & TC_LINKLAYER_MASK);
+	return cell_log;
 }
 
-int tc_core_init()
-{
-	FILE *fp = fopen("/proc/net/psched", "r");
+/*
+   stab[pkt_len>>cell_log] = pkt_xmit_size>>size_log
+ */
 
+int tc_calc_size_table(struct tc_sizespec *s, __u16 **stab)
+{
+	int i;
+	enum link_layer linklayer = s->linklayer;
+	unsigned int sz;
+
+	if (linklayer <= LINKLAYER_ETHERNET && s->mpu == 0) {
+		/* don't need data table in this case (only overhead set) */
+		s->mtu = 0;
+		s->tsize = 0;
+		s->cell_log = 0;
+		s->cell_align = 0;
+		*stab = NULL;
+		return 0;
+	}
+
+	if (s->mtu == 0)
+		s->mtu = 2047;
+	if (s->tsize == 0)
+		s->tsize = 512;
+
+	s->cell_log = 0;
+	while ((s->mtu >> s->cell_log) > s->tsize - 1)
+		s->cell_log++;
+
+	*stab = malloc(s->tsize * sizeof(__u16));
+	if (!*stab)
+		return -1;
+
+again:
+	for (i = s->tsize - 1; i >= 0; i--) {
+		sz = tc_adjust_size((i + 1) << s->cell_log, s->mpu, linklayer);
+		if ((sz >> s->size_log) > UINT16_MAX) {
+			s->size_log++;
+			goto again;
+		}
+		(*stab)[i] = sz >> s->size_log;
+	}
+
+	s->cell_align = -1; // Due to the sz calc
+	return 0;
+}
+
+int tc_core_init(void)
+{
+	FILE *fp;
+	__u32 clock_res;
+	__u32 t2us;
+	__u32 us2t;
+
+	fp = fopen("/proc/net/psched", "r");
 	if (fp == NULL)
 		return -1;
 
-	if (fscanf(fp, "%08x%08x", &t2us, &us2t) != 2) {
+	if (fscanf(fp, "%08x%08x%08x", &t2us, &us2t, &clock_res) != 3) {
 		fclose(fp);
 		return -1;
 	}
 	fclose(fp);
-	tick_in_usec = (double)t2us/us2t;
+
+	/* compatibility hack: for old iproute binaries (ignoring
+	 * the kernel clock resolution) the kernel advertises a
+	 * tick multiplier of 1000 in case of nano-second resolution,
+	 * which really is 1. */
+	if (clock_res == 1000000000)
+		t2us = us2t;
+
+	clock_factor  = (double)clock_res / TIME_UNITS_PER_SEC;
+	tick_in_usec = (double)t2us / us2t * clock_factor;
 	return 0;
 }
