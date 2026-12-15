@@ -73,7 +73,8 @@ pedit_parse_nopopt (int *argc_p, char ***argv_p,struct tc_pedit_sel *sel,struct 
 
 }
 
-static struct m_pedit_util *get_pedit_kind(const char *str)
+struct m_pedit_util
+*get_pedit_kind(char *str)
 {
 	static void *pBODY;
 	void *dlh;
@@ -410,7 +411,7 @@ done:
 	return res;
 }
 
-static int
+int
 parse_munge(int *argc_p, char ***argv_p,struct tc_pedit_sel *sel)
 {
 	struct tc_pedit_key tkey;

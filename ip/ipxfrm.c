@@ -25,7 +25,6 @@
  *	Masahide NAKAMURA @USAGI
  */
 
-#include <alloca.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -39,7 +38,6 @@
 
 #include "utils.h"
 #include "xfrm.h"
-#include "ip_common.h"
 
 #define STRBUF_SIZE	(128)
 #define STRBUF_CAT(buf, str) \
@@ -61,8 +59,8 @@ static void usage(void) __attribute__((noreturn));
 static void usage(void)
 {
 	fprintf(stderr,
-		"Usage: ip xfrm XFRM-OBJECT { COMMAND | help }\n"
-		"where  XFRM-OBJECT := state | policy | monitor\n");
+		"Usage: ip xfrm XFRM_OBJECT { COMMAND | help }\n"
+		"where  XFRM_OBJECT := { state | policy | monitor }\n");
 	exit(-1);
 }
 
@@ -157,7 +155,6 @@ const char *strxf_xfrmproto(__u8 proto)
 static const struct typeent algo_types[]= {
 	{ "enc", XFRMA_ALG_CRYPT }, { "auth", XFRMA_ALG_AUTH },
 	{ "comp", XFRMA_ALG_COMP }, { "aead", XFRMA_ALG_AEAD },
-	{ "auth-trunc", XFRMA_ALG_AUTH_TRUNC },
 	{ NULL, -1 }
 };
 
@@ -486,12 +483,6 @@ void xfrm_selector_print(struct xfrm_selector *sel, __u16 family,
 		if (sel->dport_mask)
 			fprintf(fp, "code %u ", ntohs(sel->dport));
 		break;
-	case IPPROTO_GRE:
-		if (sel->sport_mask || sel->dport_mask)
-			fprintf(fp, "key %u ",
-				(((__u32)ntohs(sel->sport)) << 16) +
-				ntohs(sel->dport));
-		break;
 	case IPPROTO_MH:
 		if (sel->sport_mask)
 			fprintf(fp, "type %u ", ntohs(sel->sport));
@@ -536,14 +527,12 @@ static void __xfrm_algo_print(struct xfrm_algo *algo, int type, int len,
 		goto fin;
 	}
 
-	if (keylen > 0) {
-		fprintf(fp, "0x");
-		for (i = 0; i < keylen; i ++)
-			fprintf(fp, "%.2x", (unsigned char)algo->alg_key[i]);
+	fprintf(fp, "0x");
+	for (i = 0; i < keylen; i ++)
+		fprintf(fp, "%.2x", (unsigned char)algo->alg_key[i]);
 
-		if (show_stats > 0)
-			fprintf(fp, " (%d bits)", algo->alg_key_len);
-	}
+	if (show_stats > 0)
+		fprintf(fp, " (%d bits)", algo->alg_key_len);
 
  fin:
 	if (newline)
@@ -559,31 +548,18 @@ static inline void xfrm_algo_print(struct xfrm_algo *algo, int type, int len,
 static void xfrm_aead_print(struct xfrm_algo_aead *algo, int len,
 			    FILE *fp, const char *prefix)
 {
-	struct xfrm_algo *base_algo = alloca(sizeof(*base_algo) + algo->alg_key_len / 8);
+	struct {
+		struct xfrm_algo algo;
+		char key[algo->alg_key_len / 8];
+	} base;
 
-	memcpy(base_algo->alg_name, algo->alg_name, sizeof(base_algo->alg_name));
-	base_algo->alg_key_len = algo->alg_key_len;
-	memcpy(base_algo->alg_key, algo->alg_key, algo->alg_key_len / 8);
+	memcpy(base.algo.alg_name, algo->alg_name, sizeof(base.algo.alg_name));
+	base.algo.alg_key_len = algo->alg_key_len;
+	memcpy(base.algo.alg_key, algo->alg_key, algo->alg_key_len / 8);
 
-	__xfrm_algo_print(base_algo, XFRMA_ALG_AEAD, len, fp, prefix, 0);
+	__xfrm_algo_print(&base.algo, XFRMA_ALG_AEAD, len, fp, prefix, 0);
 
 	fprintf(fp, " %d", algo->alg_icv_len);
-
-	fprintf(fp, "%s", _SL_);
-}
-
-static void xfrm_auth_trunc_print(struct xfrm_algo_auth *algo, int len,
-				  FILE *fp, const char *prefix)
-{
-	struct xfrm_algo *base_algo = alloca(sizeof(*base_algo) + algo->alg_key_len / 8);
-
-	memcpy(base_algo->alg_name, algo->alg_name, sizeof(base_algo->alg_name));
-	base_algo->alg_key_len = algo->alg_key_len;
-	memcpy(base_algo->alg_key, algo->alg_key, algo->alg_key_len / 8);
-
-	__xfrm_algo_print(base_algo, XFRMA_ALG_AUTH_TRUNC, len, fp, prefix, 0);
-
-	fprintf(fp, " %d", algo->alg_trunc_len);
 
 	fprintf(fp, "%s", _SL_);
 }
@@ -653,58 +629,13 @@ static void xfrm_tmpl_print(struct xfrm_user_tmpl *tmpls, int len,
 	}
 }
 
-int xfrm_parse_mark(struct xfrm_mark *mark, int *argcp, char ***argvp)
-{
-	int argc = *argcp;
-	char **argv = *argvp;
-
-	NEXT_ARG();
-	if (get_u32(&mark->v, *argv, 0)) {
-		invarg("MARK value is invalid\n", *argv);
-	}
-	if (argc > 1)
-		NEXT_ARG();
-	else { /* last entry on parse line */
-		mark->m = 0xffffffff;
-		goto done;
-	}
-
-	if (strcmp(*argv, "mask") == 0) {
-		NEXT_ARG();
-		if (get_u32(&mark->m, *argv, 0)) {
-			invarg("MASK value is invalid\n", *argv);
-		}
-	} else {
-		mark->m = 0xffffffff;
-		PREV_ARG();
-	}
-
-done:
-	*argcp = argc;
-	*argvp = argv;
-
-	return 0;
-}
-
 void xfrm_xfrma_print(struct rtattr *tb[], __u16 family,
 		      FILE *fp, const char *prefix)
 {
-	if (tb[XFRMA_MARK]) {
-		struct rtattr *rta = tb[XFRMA_MARK];
-		struct xfrm_mark *m = (struct xfrm_mark *) RTA_DATA(rta);
-		fprintf(fp, "\tmark %d/0x%x\n", m->v, m->m);
-	}
-
-	if (tb[XFRMA_ALG_AUTH] && !tb[XFRMA_ALG_AUTH_TRUNC]) {
+	if (tb[XFRMA_ALG_AUTH]) {
 		struct rtattr *rta = tb[XFRMA_ALG_AUTH];
 		xfrm_algo_print((struct xfrm_algo *) RTA_DATA(rta),
 				XFRMA_ALG_AUTH, RTA_PAYLOAD(rta), fp, prefix);
-	}
-
-	if (tb[XFRMA_ALG_AUTH_TRUNC]) {
-		struct rtattr *rta = tb[XFRMA_ALG_AUTH_TRUNC];
-		xfrm_auth_trunc_print((struct xfrm_algo_auth *) RTA_DATA(rta),
-				      RTA_PAYLOAD(rta), fp, prefix);
 	}
 
 	if (tb[XFRMA_ALG_AEAD]) {
@@ -804,12 +735,11 @@ void xfrm_xfrma_print(struct rtattr *tb[], __u16 family,
 			return;
 		}
 
-		lastused = rta_getattr_u64(tb[XFRMA_LASTUSED]);
+		lastused = *(__u64 *)RTA_DATA(tb[XFRMA_LASTUSED]);
 
 		fprintf(fp, "%s", strxf_time(lastused));
 		fprintf(fp, "%s", _SL_);
 	}
-
 }
 
 static int xfrm_selector_iszero(struct xfrm_selector *s)
@@ -852,19 +782,8 @@ void xfrm_state_info_print(struct xfrm_usersa_info *xsinfo,
 		XFRM_FLAG_PRINT(fp, flags, XFRM_STATE_WILDRECV, "wildrecv");
 		XFRM_FLAG_PRINT(fp, flags, XFRM_STATE_ICMP, "icmp");
 		XFRM_FLAG_PRINT(fp, flags, XFRM_STATE_AF_UNSPEC, "af-unspec");
-		XFRM_FLAG_PRINT(fp, flags, XFRM_STATE_ALIGN4, "align4");
 		if (flags)
 			fprintf(fp, "%x", flags);
-	}
-	if (show_stats > 0 || tb[XFRMA_SA_EXTRA_FLAGS]) {
-		__u32 extra_flags = *(__u32 *)RTA_DATA(tb[XFRMA_SA_EXTRA_FLAGS]);
-
-		fprintf(fp, "extra_flag ");
-		XFRM_FLAG_PRINT(fp, extra_flags,
-				XFRM_SA_XFLAG_DONT_ENCAP_DSCP,
-				"dont-encap-dscp");
-		if (extra_flags)
-			fprintf(fp, "%x", extra_flags);
 	}
 	if (show_stats > 0)
 		fprintf(fp, " (0x%s)", strxf_mask8(xsinfo->flags));
@@ -885,20 +804,6 @@ void xfrm_state_info_print(struct xfrm_usersa_info *xsinfo,
 		xfrm_lifetime_print(&xsinfo->lft, &xsinfo->curlft, fp, buf);
 		xfrm_stats_print(&xsinfo->stats, fp, buf);
 	}
-
-	if (tb[XFRMA_SEC_CTX]) {
-		struct xfrm_user_sec_ctx *sctx;
-
-		fprintf(fp, "\tsecurity context ");
-
-		if (RTA_PAYLOAD(tb[XFRMA_SEC_CTX]) < sizeof(*sctx))
-			fprintf(fp, "(ERROR truncated)");
-
-		sctx = (struct xfrm_user_sec_ctx *)RTA_DATA(tb[XFRMA_SEC_CTX]);
-
-		fprintf(fp, "%s %s", (char *)(sctx + 1), _SL_);
-	}
-
 }
 
 void xfrm_policy_info_print(struct xfrm_userpolicy_info *xpinfo,
@@ -911,31 +816,12 @@ void xfrm_policy_info_print(struct xfrm_userpolicy_info *xpinfo,
 
 	xfrm_selector_print(&xpinfo->sel, preferred_family, fp, title);
 
-	if (tb[XFRMA_SEC_CTX]) {
-		struct xfrm_user_sec_ctx *sctx;
-
-		fprintf(fp, "\tsecurity context ");
-
-		if (RTA_PAYLOAD(tb[XFRMA_SEC_CTX]) < sizeof(*sctx))
-			fprintf(fp, "(ERROR truncated)");
-
-		sctx = (struct xfrm_user_sec_ctx *)RTA_DATA(tb[XFRMA_SEC_CTX]);
-
-		fprintf(fp, "%s ", (char *)(sctx + 1));
-		fprintf(fp, "%s", _SL_);
-	}
-
 	if (prefix)
 		STRBUF_CAT(buf, prefix);
 	STRBUF_CAT(buf, "\t");
 
 	fputs(buf, fp);
-	if (xpinfo->dir >= XFRM_POLICY_MAX) {
-		xpinfo->dir -= XFRM_POLICY_MAX;
-		fprintf(fp, "socket ");
-	} else
-		fprintf(fp, "dir ");
-
+	fprintf(fp, "dir ");
 	switch (xpinfo->dir) {
 	case XFRM_POLICY_IN:
 		fprintf(fp, "in");
@@ -989,7 +875,6 @@ void xfrm_policy_info_print(struct xfrm_userpolicy_info *xpinfo,
 
 		fprintf(fp, "flag ");
 		XFRM_FLAG_PRINT(fp, flags, XFRM_POLICY_LOCALOK, "localok");
-		XFRM_FLAG_PRINT(fp, flags, XFRM_POLICY_ICMP, "icmp");
 		if (flags)
 			fprintf(fp, "%x", flags);
 	}
@@ -1020,7 +905,7 @@ int xfrm_id_parse(xfrm_address_t *saddr, struct xfrm_id *id, __u16 *family,
 
 			get_prefix(&src, *argv, preferred_family);
 			if (src.family == AF_UNSPEC)
-				invarg("value after \"src\" has an unrecognized address family", *argv);
+				invarg("\"src\" address family is AF_UNSPEC", *argv);
 			if (family)
 				*family = src.family;
 
@@ -1033,7 +918,7 @@ int xfrm_id_parse(xfrm_address_t *saddr, struct xfrm_id *id, __u16 *family,
 
 			get_prefix(&dst, *argv, preferred_family);
 			if (dst.family == AF_UNSPEC)
-				invarg("value after \"dst\" has an unrecognized address family", *argv);
+				invarg("\"dst\" address family is AF_UNSPEC", *argv);
 			if (family)
 				*family = dst.family;
 
@@ -1048,7 +933,7 @@ int xfrm_id_parse(xfrm_address_t *saddr, struct xfrm_id *id, __u16 *family,
 
 			ret = xfrm_xfrmproto_getbyname(*argv);
 			if (ret < 0)
-				invarg("XFRM-PROTO value is invalid", *argv);
+				invarg("\"XFRM_PROTO\" is invalid", *argv);
 
 			id->proto = (__u8)ret;
 
@@ -1059,7 +944,7 @@ int xfrm_id_parse(xfrm_address_t *saddr, struct xfrm_id *id, __u16 *family,
 
 			NEXT_ARG();
 			if (get_u32(&spi, *argv, 0))
-				invarg("SPI value is invalid", *argv);
+				invarg("\"SPI\" is invalid", *argv);
 
 			spi = htonl(spi);
 			id->spi = spi;
@@ -1077,22 +962,10 @@ int xfrm_id_parse(xfrm_address_t *saddr, struct xfrm_id *id, __u16 *family,
 	}
 
 	if (src.family && dst.family && (src.family != dst.family))
-		invarg("the same address family is required between values after \"src\" and \"dst\"", *argv);
-
-	if (id->spi && id->proto) {
-		if (xfrm_xfrmproto_is_ro(id->proto)) {
-			fprintf(stderr, "\"spi\" is invalid with XFRM-PROTO value \"%s\"\n",
-			        strxf_xfrmproto(id->proto));
-			exit(1);
-		} else if (id->proto == IPPROTO_COMP && ntohl(id->spi) >= 0x10000) {
-			fprintf(stderr, "SPI value is too large with XFRM-PROTO value \"%s\"\n",
-			        strxf_xfrmproto(id->proto));
-			exit(1);
-		}
-	}
+		invarg("the same address family is required between \"src\" and \"dst\"", *argv);
 
 	if (loose == 0 && id->proto == 0)
-		missarg("XFRM-PROTO");
+		missarg("XFRM_PROTO");
 	if (argc == *argcp)
 		missarg("ID");
 
@@ -1118,7 +991,7 @@ int xfrm_mode_parse(__u8 *mode, int *argcp, char ***argvp)
 	else if (matches(*argv, "beet") == 0)
 		*mode = XFRM_MODE_BEET;
 	else
-		invarg("MODE value is invalid", *argv);
+		invarg("\"MODE\" is invalid", *argv);
 
 	*argcp = argc;
 	*argvp = argv;
@@ -1136,7 +1009,7 @@ int xfrm_encap_type_parse(__u16 *type, int *argcp, char ***argvp)
 	else if (strcmp(*argv, "espinudp") == 0)
 		*type = 2;
 	else
-		invarg("ENCAP-TYPE value is invalid", *argv);
+		invarg("\"ENCAP-TYPE\" is invalid", *argv);
 
 	*argcp = argc;
 	*argvp = argv;
@@ -1151,7 +1024,7 @@ int xfrm_reqid_parse(__u32 *reqid, int *argcp, char ***argvp)
 	char **argv = *argvp;
 
 	if (get_u32(reqid, *argv, 0))
-		invarg("REQID value is invalid", *argv);
+		invarg("\"REQID\" is invalid", *argv);
 
 	*argcp = argc;
 	*argvp = argv;
@@ -1168,7 +1041,6 @@ static int xfrm_selector_upspec_parse(struct xfrm_selector *sel,
 	char *dportp = NULL;
 	char *typep = NULL;
 	char *codep = NULL;
-	char *grekey = NULL;
 
 	while (1) {
 		if (strcmp(*argv, "proto") == 0) {
@@ -1185,7 +1057,7 @@ static int xfrm_selector_upspec_parse(struct xfrm_selector *sel,
 					upspec = pp->p_proto;
 				else {
 					if (get_u8(&upspec, *argv, 0))
-						invarg("PROTO value is invalid", *argv);
+						invarg("\"PROTO\" is invalid", *argv);
 				}
 			}
 			sel->proto = upspec;
@@ -1198,7 +1070,7 @@ static int xfrm_selector_upspec_parse(struct xfrm_selector *sel,
 			NEXT_ARG();
 
 			if (get_u16(&sel->sport, *argv, 0))
-				invarg("value after \"sport\" is invalid", *argv);
+				invarg("\"PORT\" is invalid", *argv);
 			sel->sport = htons(sel->sport);
 			if (sel->sport)
 				sel->sport_mask = ~((__u16)0);
@@ -1211,7 +1083,7 @@ static int xfrm_selector_upspec_parse(struct xfrm_selector *sel,
 			NEXT_ARG();
 
 			if (get_u16(&sel->dport, *argv, 0))
-				invarg("value after \"dport\" is invalid", *argv);
+				invarg("\"PORT\" is invalid", *argv);
 			sel->dport = htons(sel->dport);
 			if (sel->dport)
 				sel->dport_mask = ~((__u16)0);
@@ -1225,7 +1097,7 @@ static int xfrm_selector_upspec_parse(struct xfrm_selector *sel,
 
 			if (get_u16(&sel->sport, *argv, 0) ||
 			    (sel->sport & ~((__u16)0xff)))
-				invarg("value after \"type\" is invalid", *argv);
+				invarg("\"type\" value is invalid", *argv);
 			sel->sport = htons(sel->sport);
 			sel->sport_mask = ~((__u16)0);
 
@@ -1239,31 +1111,8 @@ static int xfrm_selector_upspec_parse(struct xfrm_selector *sel,
 
 			if (get_u16(&sel->dport, *argv, 0) ||
 			    (sel->dport & ~((__u16)0xff)))
-				invarg("value after \"code\" is invalid", *argv);
+				invarg("\"code\" value is invalid", *argv);
 			sel->dport = htons(sel->dport);
-			sel->dport_mask = ~((__u16)0);
-
-			filter.upspec_dport_mask = XFRM_FILTER_MASK_FULL;
-
-		} else if (strcmp(*argv, "key") == 0) {
-			unsigned uval;
-
-			grekey = *argv;
-
-			NEXT_ARG();
-
-			if (strchr(*argv, '.'))
-				uval = htonl(get_addr32(*argv));
-			else {
-				if (get_unsigned(&uval, *argv, 0)<0) {
-					fprintf(stderr, "value after \"key\" is invalid\n");
-					exit(-1);
-				}
-			}
-
-			sel->sport = htons(uval >> 16);
-			sel->dport = htons(uval & 0xffff);
-			sel->sport_mask = ~((__u16)0);
 			sel->dport_mask = ~((__u16)0);
 
 			filter.upspec_dport_mask = XFRM_FILTER_MASK_FULL;
@@ -1287,7 +1136,7 @@ static int xfrm_selector_upspec_parse(struct xfrm_selector *sel,
 		case IPPROTO_DCCP:
 			break;
 		default:
-			fprintf(stderr, "\"sport\" and \"dport\" are invalid with PROTO value \"%s\"\n", strxf_proto(sel->proto));
+			fprintf(stderr, "\"sport\" and \"dport\" are invalid with proto=%s\n", strxf_proto(sel->proto));
 			exit(1);
 		}
 	}
@@ -1298,16 +1147,7 @@ static int xfrm_selector_upspec_parse(struct xfrm_selector *sel,
 		case IPPROTO_MH:
 			break;
 		default:
-			fprintf(stderr, "\"type\" and \"code\" are invalid with PROTO value \"%s\"\n", strxf_proto(sel->proto));
-			exit(1);
-		}
-	}
-	if (grekey) {
-		switch (sel->proto) {
-		case IPPROTO_GRE:
-			break;
-		default:
-			fprintf(stderr, "\"key\" is invalid with PROTO value \"%s\"\n", strxf_proto(sel->proto));
+			fprintf(stderr, "\"type\" and \"code\" are invalid with proto=%s\n", strxf_proto(sel->proto));
 			exit(1);
 		}
 	}
@@ -1335,7 +1175,7 @@ int xfrm_selector_parse(struct xfrm_selector *sel, int *argcp, char ***argvp)
 
 			get_prefix(&src, *argv, preferred_family);
 			if (src.family == AF_UNSPEC)
-				invarg("value after \"src\" has an unrecognized address family", *argv);
+				invarg("\"src\" address family is AF_UNSPEC", *argv);
 			sel->family = src.family;
 
 			memcpy(&sel->saddr, &src.data, sizeof(sel->saddr));
@@ -1348,7 +1188,7 @@ int xfrm_selector_parse(struct xfrm_selector *sel, int *argcp, char ***argvp)
 
 			get_prefix(&dst, *argv, preferred_family);
 			if (dst.family == AF_UNSPEC)
-				invarg("value after \"dst\" has an unrecognized address family", *argv);
+				invarg("\"dst\" address family is AF_UNSPEC", *argv);
 			sel->family = dst.family;
 
 			memcpy(&sel->daddr, &dst.data, sizeof(sel->daddr));
@@ -1366,7 +1206,7 @@ int xfrm_selector_parse(struct xfrm_selector *sel, int *argcp, char ***argvp)
 			else {
 				ifindex = ll_name_to_index(*argv);
 				if (ifindex <= 0)
-					invarg("DEV value is invalid", *argv);
+					invarg("\"DEV\" is invalid", *argv);
 			}
 			sel->ifindex = ifindex;
 
@@ -1389,7 +1229,7 @@ int xfrm_selector_parse(struct xfrm_selector *sel, int *argcp, char ***argvp)
 	}
 
 	if (src.family && dst.family && (src.family != dst.family))
-		invarg("the same address family is required between values after \"src\" and \"dst\"", *argv);
+		invarg("the same address family is required between \"src\" and \"dst\"", *argv);
 
 	if (argc == *argcp)
 		missarg("SELECTOR");
@@ -1411,44 +1251,44 @@ int xfrm_lifetime_cfg_parse(struct xfrm_lifetime_cfg *lft,
 		NEXT_ARG();
 		ret = get_u64(&lft->soft_add_expires_seconds, *argv, 0);
 		if (ret)
-			invarg("value after \"time-soft\" is invalid", *argv);
+			invarg("\"time-soft\" value is invalid", *argv);
 	} else if (strcmp(*argv, "time-hard") == 0) {
 		NEXT_ARG();
 		ret = get_u64(&lft->hard_add_expires_seconds, *argv, 0);
 		if (ret)
-			invarg("value after \"time-hard\" is invalid", *argv);
+			invarg("\"time-hard\" value is invalid", *argv);
 	} else if (strcmp(*argv, "time-use-soft") == 0) {
 		NEXT_ARG();
 		ret = get_u64(&lft->soft_use_expires_seconds, *argv, 0);
 		if (ret)
-			invarg("value after \"time-use-soft\" is invalid", *argv);
+			invarg("\"time-use-soft\" value is invalid", *argv);
 	} else if (strcmp(*argv, "time-use-hard") == 0) {
 		NEXT_ARG();
 		ret = get_u64(&lft->hard_use_expires_seconds, *argv, 0);
 		if (ret)
-			invarg("value after \"time-use-hard\" is invalid", *argv);
+			invarg("\"time-use-hard\" value is invalid", *argv);
 	} else if (strcmp(*argv, "byte-soft") == 0) {
 		NEXT_ARG();
 		ret = get_u64(&lft->soft_byte_limit, *argv, 0);
 		if (ret)
-			invarg("value after \"byte-soft\" is invalid", *argv);
+			invarg("\"byte-soft\" value is invalid", *argv);
 	} else if (strcmp(*argv, "byte-hard") == 0) {
 		NEXT_ARG();
 		ret = get_u64(&lft->hard_byte_limit, *argv, 0);
 		if (ret)
-			invarg("value after \"byte-hard\" is invalid", *argv);
+			invarg("\"byte-hard\" value is invalid", *argv);
 	} else if (strcmp(*argv, "packet-soft") == 0) {
 		NEXT_ARG();
 		ret = get_u64(&lft->soft_packet_limit, *argv, 0);
 		if (ret)
-			invarg("value after \"packet-soft\" is invalid", *argv);
+			invarg("\"packet-soft\" value is invalid", *argv);
 	} else if (strcmp(*argv, "packet-hard") == 0) {
 		NEXT_ARG();
 		ret = get_u64(&lft->hard_packet_limit, *argv, 0);
 		if (ret)
-			invarg("value after \"packet-hard\" is invalid", *argv);
+			invarg("\"packet-hard\" value is invalid", *argv);
 	} else
-		invarg("LIMIT value is invalid", *argv);
+		invarg("\"LIMIT\" is invalid", *argv);
 
 	*argcp = argc;
 	*argvp = argv;

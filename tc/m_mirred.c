@@ -26,6 +26,8 @@
 #include "tc_common.h"
 #include <linux/tc_act/tc_mirred.h>
 
+int mirred_d = 1;
+
 static void
 explain(void)
 {
@@ -45,7 +47,7 @@ usage(void)
 	exit(-1);
 }
 
-static const char *mirred_n2a(int action)
+char *mirred_n2a(int action)
 {
 	switch (action) {
 	case TCA_EGRESS_REDIR:
@@ -61,9 +63,8 @@ static const char *mirred_n2a(int action)
 	}
 }
 
-static int
-parse_egress(struct action_util *a, int *argc_p, char ***argv_p,
-	     int tca_id, struct nlmsghdr *n)
+int
+parse_egress(struct action_util *a, int *argc_p, char ***argv_p, int tca_id, struct nlmsghdr *n)
 {
 
 	int argc = *argc_p;
@@ -195,6 +196,9 @@ parse_egress(struct action_util *a, int *argc_p, char ***argv_p,
 		}
 	}
 
+	if (mirred_d)
+		fprintf(stdout, "Action %d device %s ifindex %d\n",p.action, d,p.ifindex);
+
 	tail = NLMSG_TAIL(n);
 	addattr_l(n, MAX_MSG, tca_id, NULL, 0);
 	addattr_l(n, MAX_MSG, TCA_MIRRED_PARMS, &p, sizeof (p));
@@ -206,9 +210,8 @@ parse_egress(struct action_util *a, int *argc_p, char ***argv_p,
 }
 
 
-static int
-parse_mirred(struct action_util *a, int *argc_p, char ***argv_p,
-	     int tca_id, struct nlmsghdr *n)
+int
+parse_mirred(struct action_util *a, int *argc_p, char ***argv_p, int tca_id, struct nlmsghdr *n)
 {
 
 	int argc = *argc_p;
@@ -247,7 +250,7 @@ parse_mirred(struct action_util *a, int *argc_p, char ***argv_p,
 
 }
 
-static int
+int
 print_mirred(struct action_util *au,FILE * f, struct rtattr *arg)
 {
 	struct tc_mirred *p;

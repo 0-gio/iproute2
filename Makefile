@@ -1,51 +1,57 @@
-ROOTDIR=$(DESTDIR)
-PREFIX=/usr
-LIBDIR=$(PREFIX)/lib
-SBINDIR=/sbin
-CONFDIR=/etc/iproute2
-DATADIR=$(PREFIX)/share
-DOCDIR=$(DATADIR)/doc/iproute2
-MANDIR=$(DATADIR)/man
-ARPDDIR=/var/lib/arpd
+DESTDIR=
+SBINDIR=$(INSTALL_DIR)/bin
+CONFDIR=$(INSTALL_DIR)/etc/iproute2
+DOCDIR=
+
+# Path to parent kernel include files directory
+KERNEL_INCLUDES:=$(KERNEL_DIR)/include $(KERNEL_DIR)/arch/$(ARCH)/include
+LIBC_INCLUDE=$(KERNEL_DIR)/include/linux
 
 # Path to db_185.h include
-DBM_INCLUDE:=$(ROOTDIR)/usr/include
+#DBM_INCLUDE:=/usr/include
 
-SHARED_LIBS = y
+#DEFINES= -DRESOLVE_HOSTNAMES
 
-DEFINES= -DRESOLVE_HOSTNAMES -DLIBDIR=\"$(LIBDIR)\"
-ifneq ($(SHARED_LIBS),y)
-DEFINES+= -DNO_SHARED_LIBS
-endif
-
-DEFINES+=-DCONFDIR=\"$(CONFDIR)\"
+#options if you have a bind>=4.9.4 libresolv (or, maybe, glibc)
+LDLIBS=
+ADDLIB=
 
 #options for decnet
-ADDLIB+=dnet_ntop.o dnet_pton.o
+#ADDLIB+=dnet_ntop.o dnet_pton.o
 
 #options for ipx
-ADDLIB+=ipx_ntop.o ipx_pton.o
+#ADDLIB+=ipx_ntop.o ipx_pton.o
 
-CC = $(CROSS_COMPILE)gcc
-AR = $(CROSS_COMPILE)ar
-HOSTCC = gcc
-DEFINES += -D_GNU_SOURCE
-CCOPTS = -O2 $(EXTRA_INCLUDE_FLAGS)
-WFLAGS := -Wall -Wstrict-prototypes -Wmissing-prototypes
-WFLAGS += -Wmissing-declarations -Wold-style-definition
+ifeq ($(LIBC_INCLUDE)/socketbits.h,$(wildcard $(LIBC_INCLUDE)/socketbits.h))
+  ifeq ($(LIBC_INCLUDE)/net/if_packet.h,$(wildcard $(LIBC_INCLUDE)/net/if_packet.h))
+    GLIBCFIX=-I../include-glibc -include ../include-glibc/glibc-bugs.h
+  endif
+endif
+ifeq ($(LIBC_INCLUDE)/bits/socket.h,$(wildcard $(LIBC_INCLUDE)/bits/socket.h))
+  GLIBCFIX=-I../include-glibc -I/usr/include/db3 -include ../include-glibc/glibc-bugs.h
+endif
 
-#AVM add more flags for compiler and linker
-CFLAGS  = $(DEFAULT_CFLAGS_SRC) $(WFLAGS) $(CCOPTS) -I../include $(DEFINES)
-LDFLAGS = $(DEFAULT_LDFLAGS_APPL)
+#CC = gcc
+CCOPTS = -D_GNU_SOURCE -s -Os -Wstrict-prototypes -Wall -g
+
+ifeq ($(strip $(DESKTOP_LINUX)),y)
+# some apps, such as iptables and iproute2, include MIPS kernel header files
+# which need to know what endieness we are.  Fake the settings here.  We will
+# not run those apps on the desktop anyways.
+CCOPTS += -D__MIPSEL__ -D_MIPS_SZLONG=32
+endif
+
+CFLAGS = $(CCOPTS) $(GLIBCFIX) -I../include $(addprefix -I,$(KERNEL_INCLUDES)) $(DEFINES)
+CFLAGS += -I$(TOOLCHAIN)/include
+CFLAGS += $(BRCM_WERROR_CFLAGS)
 YACCFLAGS = -d -t -v
 
-SUBDIRS=lib ip tc bridge #misc netem genl man
+LDLIBS += -L../lib -lnetlink -lipr2util -lm -ldl -lgcc_s
 
-LIBNETLINK=../lib/libnetlink.a ../lib/libutil.a
-LDLIBS += $(LIBNETLINK)
+#SUBDIRS=lib ip tc misc netem genl
+SUBDIRS=lib ip tc misc
 
-INSTALL=install
-INSTALL_STRIP=install -s --strip-program=$(CROSS_COMPILE)strip
+LIBNETLINK=../lib/libnetlink.a ../lib/libipr2util.a
 
 all: Config
 	@set -e; \
@@ -53,37 +59,36 @@ all: Config
 	do $(MAKE) $(MFLAGS) -C $$i; done
 
 Config:
-	sh configure $(KERNEL_INCLUDE)
+	./configure $(KERNEL_INCLUDE) $(CC)
 
-install install-strip: all
-	$(INSTALL) -m 0755 -d $(DESTDIR)$(SBINDIR)
-	$(INSTALL) -m 0755 -d $(DESTDIR)$(CONFDIR)
-	$(INSTALL) -m 0755 -d $(DESTDIR)$(ARPDDIR)
-	$(INSTALL) -m 0755 -d $(DESTDIR)$(DOCDIR)/examples
-	$(INSTALL) -m 0755 -d $(DESTDIR)$(DOCDIR)/examples/diffserv
-	$(INSTALL) -m 0644 README.iproute2+tc $(shell find examples -maxdepth 1 -type f) \
-		$(DESTDIR)$(DOCDIR)/examples
-	$(INSTALL) -m 0644 $(shell find examples/diffserv -maxdepth 1 -type f) \
-		$(DESTDIR)$(DOCDIR)/examples/diffserv
-	@for i in $(SUBDIRS) doc; do $(MAKE) -C $$i $@; done
-	$(INSTALL) -m 0644 $(shell find etc/iproute2 -maxdepth 1 -type f) $(DESTDIR)$(CONFDIR)
+install: all
+	install -m 0755 tc/tc $(DESTDIR)$(SBINDIR)
+	$(STRIP) $(INSTALL_DIR)/bin/tc
+	install -m 0755 ip/ip $(DESTDIR)$(SBINDIR)
+	$(STRIP) $(INSTALL_DIR)/bin/ip
+#
+# These apps in the iproute2 package are not used by us.
+#
+#	install -m 0755 misc/ss $(DESTDIR)$(SBINDIR)
+#	$(STRIP) $(INSTALL_DIR)/bin/ss
+#	install -m 0755 misc/nstat $(DESTDIR)$(SBINDIR)
+#	$(STRIP) $(INSTALL_DIR)/bin/nstat
+#	install -m 0755 misc/ifstat $(DESTDIR)$(SBINDIR)
+#	$(STRIP) $(INSTALL_DIR)/bin/ifstat
+#	install -m 0755 misc/rtacct $(DESTDIR)$(SBINDIR)
+#	$(STRIP) $(INSTALL_DIR)/bin/rtacct
+#	install -m 0755 misc/lnstat $(DESTDIR)$(SBINDIR)
+#	$(STRIP) $(INSTALL_DIR)/bin/lnstat
 
-snapshot:
-	echo "static const char SNAPSHOT[] = \""`date +%y%m%d`"\";" \
-		> include/SNAPSHOT.h
+dynamic: install
 
 clean:
 	@for i in $(SUBDIRS) doc; \
-	do $(MAKE) $(MFLAGS) -C $$i clean; done
+	do if [ -f Config ]; then $(MAKE) $(MFLAGS) -C $$i clean; fi; done
+	@rm -f Config
 
-clobber:
-	touch Config
-	$(MAKE) $(MFLAGS) clean
-	rm -f Config cscope.*
+clobber: clean
+	rm -f Config
 
-distclean: clobber
-
-cscope:
-	cscope -b -q -R -Iinclude -sip -slib -smisc -snetem -stc
 
 .EXPORT_ALL_VARIABLES:

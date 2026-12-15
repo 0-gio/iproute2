@@ -30,8 +30,6 @@ static void usage(void)
 	        "\t[ loopback { on | off } ]\n"
 	        "\t[ listen-only { on | off } ]\n"
 	        "\t[ triple-sampling { on | off } ]\n"
-	        "\t[ one-shot { on | off } ]\n"
-	        "\t[ berr-reporting { on | off } ]\n"
 		"\n"
 	        "\t[ restart-ms TIME-MS ]\n"
 	        "\t[ restart ]\n"
@@ -68,8 +66,8 @@ static void set_ctrlmode(char* name, char *arg,
 		cm->flags |= flags;
 	} else if (strcmp(arg, "off") != 0) {
 		fprintf(stderr,
-			"Error: argument of \"%s\" must be \"on\" or \"off\", not \"%s\"\n",
-			name, arg);
+			"Error: argument of \"%s\" must be \"on\" or \"off\"\n",
+			name);
 		exit(-1);
 	}
 	cm->mask |= flags;
@@ -86,8 +84,6 @@ static void print_ctrlmode(FILE *f, __u32 cm)
 	_PF(CAN_CTRLMODE_LOOPBACK, "LOOPBACK");
 	_PF(CAN_CTRLMODE_LISTENONLY, "LISTEN-ONLY");
 	_PF(CAN_CTRLMODE_3_SAMPLES, "TRIPLE-SAMPLING");
-	_PF(CAN_CTRLMODE_ONE_SHOT, "ONE-SHOT");
-	_PF(CAN_CTRLMODE_BERR_REPORTING, "BERR-REPORTING");
 #undef _PF
 	if (cm)
 		fprintf(f, "%x", cm);
@@ -146,14 +142,6 @@ static int can_parse_opt(struct link_util *lu, int argc, char **argv,
 			NEXT_ARG();
 			set_ctrlmode("triple-sampling", *argv, &cm,
 				     CAN_CTRLMODE_3_SAMPLES);
-		} else if (matches(*argv, "one-shot") == 0) {
-			NEXT_ARG();
-			set_ctrlmode("one-shot", *argv, &cm,
-				     CAN_CTRLMODE_ONE_SHOT);
-		} else if (matches(*argv, "berr-reporting") == 0) {
-			NEXT_ARG();
-			set_ctrlmode("berr-reporting", *argv, &cm,
-				     CAN_CTRLMODE_BERR_REPORTING);
 		} else if (matches(*argv, "restart") == 0) {
 			__u32 val = 1;
 
@@ -169,7 +157,7 @@ static int can_parse_opt(struct link_util *lu, int argc, char **argv,
 			usage();
 			return -1;
 		} else {
-			fprintf(stderr, "can: unknown option \"%s\"\n", *argv);
+			fprintf(stderr, "can: what is \"%s\"?\n", *argv);
 			usage();
 			return -1;
 		}
@@ -210,13 +198,6 @@ static void can_print_opt(struct link_util *lu, FILE *f, struct rtattr *tb[])
 
 		fprintf(f, "state %s ", *state <= CAN_STATE_MAX ?
 			can_state_names[*state] : "UNKNOWN");
-	}
-
-	if (tb[IFLA_CAN_BERR_COUNTER]) {
-		struct can_berr_counter *bc =
-			RTA_DATA(tb[IFLA_CAN_BERR_COUNTER]);
-
-		fprintf(f, "(berr-counter tx %d rx %d) ", bc->txerr, bc->rxerr);
 	}
 
 	if (tb[IFLA_CAN_RESTART_MS]) {
