@@ -33,8 +33,9 @@
 #include "libnetlink.h"
 #include "SNAPSHOT.h"
 
-#include <netinet/tcp.h>
 #include <linux/inet_diag.h>
+#include <linux/tcp.h>
+#include <net/tcp_states.h>
 
 int resolve_hosts = 0;
 int resolve_services = 1;
@@ -104,237 +105,183 @@ struct filter
 };
 
 struct filter default_filter = {
-	.dbs	=  (1<<TCP_DB),
-	.states = SS_ALL & ~((1<<SS_LISTEN)|(1<<SS_CLOSE)|(1<<SS_TIME_WAIT)|(1<<SS_SYN_RECV)),
-	.families= (1<<AF_INET)|(1<<AF_INET6),
+	dbs: (1<<TCP_DB),
+	states: SS_ALL & ~((1<<SS_LISTEN)|(1<<SS_CLOSE)|(1<<SS_TIME_WAIT)|(1<<SS_SYN_RECV)),
+	families: (1<<AF_INET)|(1<<AF_INET6),
 };
 
 struct filter current_filter;
 
-static FILE *generic_proc_open(const char *env, const char *name)
+int generic_proc_open(char *env, char *name)
 {
-	const char *p = getenv(env);
 	char store[128];
-
+	char *p = getenv(env);
 	if (!p) {
 		p = getenv("PROC_ROOT") ? : "/proc";
 		snprintf(store, sizeof(store)-1, "%s/%s", p, name);
 		p = store;
 	}
-
-	return fopen(p, "r");
+	return open(store, O_RDONLY);
 }
 
-static FILE *net_tcp_open(void)
+int net_tcp_open(void)
 {
 	return generic_proc_open("PROC_NET_TCP", "net/tcp");
 }
 
-static FILE *net_tcp6_open(void)
+int net_tcp6_open(void)
 {
 	return generic_proc_open("PROC_NET_TCP6", "net/tcp6");
 }
 
-static FILE *net_udp_open(void)
+int net_udp_open(void)
 {
 	return generic_proc_open("PROC_NET_UDP", "net/udp");
 }
 
-static FILE *net_udp6_open(void)
+int net_udp6_open(void)
 {
 	return generic_proc_open("PROC_NET_UDP6", "net/udp6");
 }
 
-static FILE *net_raw_open(void)
+int net_raw_open(void)
 {
 	return generic_proc_open("PROC_NET_RAW", "net/raw");
 }
 
-static FILE *net_raw6_open(void)
+int net_raw6_open(void)
 {
 	return generic_proc_open("PROC_NET_RAW6", "net/raw6");
 }
 
-static FILE *net_unix_open(void)
+int net_unix_open(void)
 {
 	return generic_proc_open("PROC_NET_UNIX", "net/unix");
 }
 
-static FILE *net_packet_open(void)
+int net_packet_open(void)
 {
 	return generic_proc_open("PROC_NET_PACKET", "net/packet");
 }
 
-static FILE *net_netlink_open(void)
+int net_netlink_open(void)
 {
 	return generic_proc_open("PROC_NET_NETLINK", "net/netlink");
 }
 
-static FILE *slabinfo_open(void)
+int slabinfo_open(void)
 {
 	return generic_proc_open("PROC_SLABINFO", "slabinfo");
 }
 
-static FILE *net_sockstat_open(void)
+int net_sockstat_open(void)
 {
 	return generic_proc_open("PROC_NET_SOCKSTAT", "net/sockstat");
 }
 
-static FILE *net_sockstat6_open(void)
+int net_sockstat6_open(void)
 {
 	return generic_proc_open("PROC_NET_SOCKSTAT6", "net/sockstat6");
 }
 
-static FILE *net_snmp_open(void)
+int net_snmp_open(void)
 {
 	return generic_proc_open("PROC_NET_SNMP", "net/snmp");
 }
 
-static FILE *ephemeral_ports_open(void)
+int net_netstat_open(void)
+{
+	return generic_proc_open("PROC_NET_NETSTAT", "net/netstat");
+}
+
+int ephemeral_ports_open(void)
 {
 	return generic_proc_open("PROC_IP_LOCAL_PORT_RANGE", "sys/net/ipv4/ip_local_port_range");
 }
 
-struct user_ent {
-	struct user_ent	*next;
-	unsigned int	ino;
-	int		pid;
-	int		fd;
-	char		process[0];
-};
-
-#define USER_ENT_HASH_SIZE	256
-struct user_ent *user_ent_hash[USER_ENT_HASH_SIZE];
-
-static int user_ent_hashfn(unsigned int ino)
+int find_users(int ino, char *buf, int buflen)
 {
-	int val = (ino >> 24) ^ (ino >> 16) ^ (ino >> 8) ^ ino;
-
-	return val & (USER_ENT_HASH_SIZE - 1);
-}
-
-static void user_ent_add(unsigned int ino, const char *process, int pid, int fd)
-{
-	struct user_ent *p, **pp;
-	int str_len;
-
-	str_len = strlen(process) + 1;
-	p = malloc(sizeof(struct user_ent) + str_len);
-	if (!p)
-		abort();
-	p->next = NULL;
-	p->ino = ino;
-	p->pid = pid;
-	p->fd = fd;
-	strcpy(p->process, process);
-
-	pp = &user_ent_hash[user_ent_hashfn(ino)];
-	p->next = *pp;
-	*pp = p;
-}
-
-static void user_ent_hash_build(void)
-{
-	const char *root = getenv("PROC_ROOT") ? : "/proc/";
-	struct dirent *d;
+	char pattern[64];
+	int  pattern_len;
+	char *ptr = buf;
 	char name[1024];
-	int nameoff;
 	DIR *dir;
+	struct dirent *d;
+	int cnt = 0;
+	int nameoff;
 
-	strcpy(name, root);
-	if (strlen(name) == 0 || name[strlen(name)-1] != '/')
+	if (!ino)
+		return 0;
+
+	sprintf(pattern, "socket:[%d]", ino);
+	pattern_len = strlen(pattern);
+
+	strncpy(name, getenv("PROC_ROOT") ? : "/proc/", sizeof(name)/2);
+	name[sizeof(name)/2] = 0;
+	if (strlen(name) == 0 ||
+	    name[strlen(name)-1] != '/')
 		strcat(name, "/");
-
 	nameoff = strlen(name);
-
-	dir = opendir(name);
-	if (!dir)
-		return;
+	if ((dir = opendir(name)) == NULL)
+		return 0;
 
 	while ((d = readdir(dir)) != NULL) {
-		struct dirent *d1;
-		char process[16];
-		int pid, pos;
 		DIR *dir1;
+		struct dirent *d1;
+		int pid;
+		int pos;
 		char crap;
+		char process[16];
 
 		if (sscanf(d->d_name, "%d%c", &pid, &crap) != 1)
 			continue;
 
-		sprintf(name + nameoff, "%d/fd/", pid);
+		sprintf(name+nameoff, "%d/fd/", pid);
 		pos = strlen(name);
 		if ((dir1 = opendir(name)) == NULL)
 			continue;
 
-		process[0] = '\0';
+		process[0] = 0;
 
 		while ((d1 = readdir(dir1)) != NULL) {
-			const char *pattern = "socket:[";
-			unsigned int ino;
+			int fd, n;
 			char lnk[64];
-			int fd;
 
 			if (sscanf(d1->d_name, "%d%c", &fd, &crap) != 1)
 				continue;
 
 			sprintf(name+pos, "%d", fd);
-			if (readlink(name, lnk, sizeof(lnk)-1) < 0 ||
-			    strncmp(lnk, pattern, strlen(pattern)))
+			n = readlink(name, lnk, sizeof(lnk)-1);
+			if (n != pattern_len ||
+			    memcmp(lnk, pattern, n))
 				continue;
 
-			sscanf(lnk, "socket:[%u]", &ino);
+			if (ptr-buf >= buflen-1)
+				break;
 
-			if (process[0] == '\0') {
+			if (process[0] == 0) {
 				char tmp[1024];
 				FILE *fp;
-
-				snprintf(tmp, sizeof(tmp), "%s/%d/stat", root, pid);
+				snprintf(tmp, sizeof(tmp), "%s/%d/stat",
+					 getenv("PROC_ROOT") ? : "/proc", pid);
 				if ((fp = fopen(tmp, "r")) != NULL) {
 					fscanf(fp, "%*d (%[^)])", process);
 					fclose(fp);
 				}
 			}
 
-			user_ent_add(ino, process, pid, fd);
+			snprintf(ptr, buflen-(ptr-buf), "(\"%s\",%d,%d),", process, pid, fd);
+			ptr += strlen(ptr);
+			cnt++;
 		}
 		closedir(dir1);
 	}
 	closedir(dir);
-}
-
-int find_users(unsigned ino, char *buf, int buflen)
-{
-	struct user_ent *p;
-	int cnt = 0;
-	char *ptr;
-
-	if (!ino)
-		return 0;
-
-	p = user_ent_hash[user_ent_hashfn(ino)];
-	ptr = buf;
-	while (p) {
-		if (p->ino != ino)
-			goto next;
-
-		if (ptr - buf >= buflen - 1)
-			break;
-
-		snprintf(ptr, buflen - (ptr - buf),
-			 "(\"%s\",%d,%d),",
-			 p->process, p->pid, p->fd);
-		ptr += strlen(ptr);
-		cnt++;
-
-	next:
-		p = p->next;
-	}
-
 	if (ptr != buf)
-		ptr[-1] = '\0';
-
+		ptr[-1] = 0;
 	return cnt;
 }
+
 
 /* Get stats from slab */
 
@@ -349,7 +296,7 @@ struct slabstat
 
 struct slabstat slabstat;
 
-static const char *slabstat_ids[] =
+static const char *slabstat_ids[] = 
 {
 	"sock",
 	"tcp_bind_bucket",
@@ -366,8 +313,7 @@ int get_slabstat(struct slabstat *s)
 
 	memset(s, 0, sizeof(*s));
 
-	fp = slabinfo_open();
-	if (!fp)
+	if ((fp = fdopen(slabinfo_open(), "r")) == NULL)
 		return -1;
 
 	cnt = sizeof(*s)/sizeof(int);
@@ -431,9 +377,9 @@ struct tcpstat
 	int		timer;
 	int		timeout;
 	int		retrs;
-	unsigned	ino;
+	int		ino;
 	int		probes;
-	unsigned	uid;
+	int		uid;
 	int		refcnt;
 	unsigned long long sk;
 	int		rto, ato, qack, cwnd, ssthresh;
@@ -473,13 +419,13 @@ const char *print_ms_timer(int timeout)
 	if (msecs)
 		sprintf(buf+strlen(buf), "%03dms", msecs);
 	return buf;
-}
+};
 
 const char *print_hz_timer(int timeout)
 {
-	int hz = get_user_hz();
+	int hz = get_hz();
 	return print_ms_timer(((timeout*1000) + hz-1)/hz);
-}
+};
 
 struct scache
 {
@@ -532,9 +478,9 @@ static int ip_local_port_min, ip_local_port_max;
 static int is_ephemeral(int port)
 {
 	if (!ip_local_port_min) {
-		FILE *f = ephemeral_ports_open();
+		FILE *f = fdopen(ephemeral_ports_open(), "r");
 		if (f) {
-			fscanf(f, "%d %d",
+			fscanf(f, "%d %d", 
 			       &ip_local_port_min, &ip_local_port_max);
 			fclose(f);
 		} else {
@@ -562,7 +508,7 @@ const char *__resolve_service(int port)
 		if (!notfirst) {
 			setservent(1);
 			notfirst = 1;
-		}
+		} 
 		se = getservbyport(htons(port), dg_proto);
 		if (se)
 			return se->s_name;
@@ -591,7 +537,7 @@ const char *resolve_service(int port)
 			const char *res;
 			int hash = (port^(((unsigned long)dg_proto)>>2))&255;
 
-			for (c = &cache[hash]; c; c = c->next) {
+			for (c = &cache[hash]; c; c = c->next) { 
 				if (c->port == port &&
 				    c->proto == dg_proto) {
 					if (c->name)
@@ -701,7 +647,7 @@ int run_ssfilter(struct ssfilter *f, struct tcpstat *s)
 			char *p;
 			memcpy(&p, s->local.data, sizeof(p));
 			return p == NULL || (p[0] == '@' && strlen(p) == 6 &&
-					     strspn(p+1, "0123456789abcdef") == 5);
+					     strspn(p+1, "0123456789abcdef") == 5); 
 		}
 		if (s->local.family == AF_PACKET)
 			return s->lport == 0 && s->local.data == 0;
@@ -709,7 +655,7 @@ int run_ssfilter(struct ssfilter *f, struct tcpstat *s)
 			return s->lport < 0;
 
                 if (!low) {
-			FILE *fp = ephemeral_ports_open();
+			FILE *fp = fdopen(ephemeral_ports_open(), "r");
 			if (fp) {
 				fscanf(fp, "%d%d", &low, &high);
 				fclose(fp);
@@ -744,7 +690,7 @@ int run_ssfilter(struct ssfilter *f, struct tcpstat *s)
 			do {
 				if (!inet2_addr_match(&s->local, &a->addr, a->addr.bitlen))
 					return 1;
-			} while ((a = a->next) != NULL);
+			} while ((a = a->next) != NULL); 
 			return 0;
 		}
 		return 1;
@@ -782,7 +728,7 @@ int run_ssfilter(struct ssfilter *f, struct tcpstat *s)
 	}
 }
 
-/* Relocate external jumps by reloc. */
+/* Relocate external jumps by reloc. */ 
 static void ssfilter_patch(char *a, int len, int reloc)
 {
 	while (len > 0) {
@@ -803,7 +749,7 @@ static int ssfilter_bytecompile(struct ssfilter *f, char **bytecode)
 	{
 		if (!(*bytecode=malloc(4))) abort();
 		((struct inet_diag_bc_op*)*bytecode)[0] = (struct inet_diag_bc_op){ INET_DIAG_BC_AUTO, 4, 8 };
-		return 4;
+		return 8;
 	}
 		case SSF_DCOND:
 		case SSF_SCOND:
@@ -922,7 +868,7 @@ static int ssfilter_bytecompile(struct ssfilter *f, char **bytecode)
 
 static int remember_he(struct aafilter *a, struct hostent *he)
 {
-	char **ptr = he->h_addr_list;
+	char **ptr = he->h_addr_list; 
 	int cnt = 0;
 	int len;
 
@@ -1157,35 +1103,35 @@ void *parse_hostcond(char *addr)
 	return res;
 }
 
-static int tcp_show_line(char *line, const struct filter *f, int family)
+static int tcp_show_line(char *line, struct filter *f, int family)
 {
 	struct tcpstat s;
 	char *loc, *rem, *data;
 	char opt[256];
 	int n;
 	char *p;
-
+	
 	if ((p = strchr(line, ':')) == NULL)
 		return -1;
 	loc = p+2;
-
+	
 	if ((p = strchr(loc, ':')) == NULL)
 		return -1;
 	p[5] = 0;
 	rem = p+6;
-
+	
 	if ((p = strchr(rem, ':')) == NULL)
 		return -1;
 	p[5] = 0;
 	data = p+6;
-
+	
 	do {
 		int state = (data[1] >= 'A') ? (data[1] - 'A' + 10) : (data[1] - '0');
 
 		if (!(f->states & (1<<state)))
 			return 0;
 	} while (0);
-
+	
 	s.local.family = s.remote.family = family;
 	if (family == AF_INET) {
 		sscanf(loc, "%x:%x", s.local.data, (unsigned*)&s.lport);
@@ -1206,37 +1152,37 @@ static int tcp_show_line(char *line, const struct filter *f, int family)
 		       &s.rport);
 		s.local.bytelen = s.remote.bytelen = 16;
 	}
-
+	
 	if (f->f && run_ssfilter(f->f, &s) == 0)
 		return 0;
-
+	
 	opt[0] = 0;
-	n = sscanf(data, "%x %x:%x %x:%x %x %d %d %u %d %llx %d %d %d %d %d %[^\n]\n",
+	n = sscanf(data, "%x %x:%x %x:%x %x %d %d %d %d %llx %d %d %d %d %d %[^\n]\n",
 		   &s.state, &s.wq, &s.rq,
 		   &s.timer, &s.timeout, &s.retrs, &s.uid, &s.probes, &s.ino,
 		   &s.refcnt, &s.sk, &s.rto, &s.ato, &s.qack,
 		   &s.cwnd, &s.ssthresh, opt);
-
+	
 	if (n < 17)
 		opt[0] = 0;
-
+	
 	if (n < 12) {
 		s.rto = 0;
 		s.cwnd = 2;
 		s.ssthresh = -1;
 		s.ato = s.qack = 0;
 	}
-
+	
 	if (netid_width)
 		printf("%-*s ", netid_width, "tcp");
 	if (state_width)
 		printf("%-*s ", state_width, sstate_name[s.state]);
-
+	
 	printf("%-6d %-6d ", s.rq, s.wq);
-
+	
 	formatted_print(&s.local, s.lport);
 	formatted_print(&s.remote, s.rport);
-
+	
 	if (show_options) {
 		if (s.timer) {
 			if (s.timer > 4)
@@ -1248,11 +1194,10 @@ static int tcp_show_line(char *line, const struct filter *f, int family)
 		}
 	}
 	if (show_tcpinfo) {
-		int hz = get_user_hz();
-		if (s.rto && s.rto != 3*hz)
-			printf(" rto:%g", (double)s.rto/hz);
+		if (s.rto && s.rto != 3*get_hz())
+			printf(" rto:%g", (double)s.rto/get_hz());
 		if (s.ato)
-			printf(" ato:%g", (double)s.ato/hz);
+			printf(" ato:%g", (double)s.ato/get_hz());
 		if (s.cwnd != 2)
 			printf(" cwnd:%d", s.cwnd);
 		if (s.ssthresh != -1)
@@ -1270,7 +1215,7 @@ static int tcp_show_line(char *line, const struct filter *f, int family)
 	if (show_details) {
 		if (s.uid)
 			printf(" uid:%u", (unsigned)s.uid);
-		printf(" ino:%u", s.ino);
+		printf(" ino:%u", (unsigned)s.ino);
 		printf(" sk:%llx", s.sk);
 		if (opt[0])
 			printf(" opt:\"%s\"", opt);
@@ -1280,35 +1225,73 @@ static int tcp_show_line(char *line, const struct filter *f, int family)
 	return 0;
 }
 
-static int generic_record_read(FILE *fp,
-			       int (*worker)(char*, const struct filter *, int),
-			       const struct filter *f, int fam)
+static int generic_record_read(int fd, char *buf, int bufsize,
+			int (*worker)(char*, struct filter *, int),
+			struct filter *f, int fam)
 {
-	char line[256];
+	int n;
+	int recsize;
+	int eof = 0;
+	char *p;
 
-	/* skip header */
-	if (fgets(line, sizeof(line), fp) == NULL)
+	/* Load the first chunk and calculate record length from it. */
+	n = read(fd, buf, bufsize);
+	if (n < 0)
 		goto outerr;
+	/* I _know_ that this is wrong, do not remind. :-)
+	 * But this works nowadays. */
+	if (n < bufsize)
+		eof = 1;
+	p = memchr(buf, '\n', n);
+	if (p == NULL || (p-buf) >= n)
+		goto outwrongformat;
+	recsize = (p-buf)+1;
+	p = buf+recsize;
 
-	while (fgets(line, sizeof(line), fp) != NULL) {
-		int n = strlen(line);
-		if (n == 0 || line[n-1] != '\n') {
-			errno = -EINVAL;
-			return -1;
+	for (;;) {
+		while ((p+recsize) - buf <= n) {
+			if (p[recsize-1] != '\n')
+				goto outwrongformat;
+			p[recsize-1] = 0;
+			if (worker(p, f, fam) < 0)
+				goto done;
+			p += recsize;
 		}
-		line[n-1] = 0;
-
-		if (worker(line, f, fam) < 0)
-			return 0;
+		if (!eof) {
+			int remains = (buf+bufsize) - p;
+			memcpy(buf, p, remains);
+			p = buf+remains;
+			n = read(fd, p, (buf+bufsize) - p);
+			if (n < 0)
+				goto outerr;
+			if (n < (buf+bufsize) - p) {
+				eof = 1;
+				if (n == 0) {
+					if (remains)
+						goto outwrongformat;
+					goto done;
+				}
+			}
+			n += remains;
+			p = buf;
+		} else {
+			if (p != buf+n)
+				goto outwrongformat;
+			goto done;
+		}
 	}
+done:
+	return 0;
+
+outwrongformat:
+	errno = EINVAL;
 outerr:
-
-	return ferror(fp) ? -1 : 0;
+	return -1;
 }
-
+			
 static char *sprint_bw(char *buf, double bw)
 {
-	if (bw > 1000000.)
+	if (bw > 1000000.) 
 		sprintf(buf,"%.1fM", bw / 1000000.);
 	else if (bw > 1000.)
 		sprintf(buf,"%.1fK", bw / 1000.);
@@ -1359,9 +1342,9 @@ static void tcp_show_info(const struct nlmsghdr *nlh, struct inet_diag_msg *r)
 		}
 
 		if (tb[INET_DIAG_CONG])
-			printf(" %s", (char *) RTA_DATA(tb[INET_DIAG_CONG]));
+			printf("%s", (char *) RTA_DATA(tb[INET_DIAG_CONG]));
 
-		if (info->tcpi_options & TCPI_OPT_WSCALE)
+		if (info->tcpi_options & TCPI_OPT_WSCALE) 
 			printf(" wscale:%d,%d", info->tcpi_snd_wscale,
 			       info->tcpi_rcv_wscale);
 		if (info->tcpi_rto && info->tcpi_rto != 3000000)
@@ -1381,7 +1364,7 @@ static void tcp_show_info(const struct nlmsghdr *nlh, struct inet_diag_msg *r)
 			const struct tcpvegas_info *vinfo
 				= RTA_DATA(tb[INET_DIAG_VEGASINFO]);
 
-			if (vinfo->tcpv_enabled &&
+			if (vinfo->tcpv_enabled && 
 			    vinfo->tcpv_rtt && vinfo->tcpv_rtt != 0x7fffffff)
 				rtt =  vinfo->tcpv_rtt;
 		}
@@ -1401,7 +1384,7 @@ static void tcp_show_info(const struct nlmsghdr *nlh, struct inet_diag_msg *r)
 	}
 }
 
-static int tcp_show_sock(struct nlmsghdr *nlh, struct filter *f)
+int tcp_show_sock(struct nlmsghdr *nlh, struct filter *f)
 {
 	struct inet_diag_msg *r = NLMSG_DATA(nlh);
 	struct tcpstat s;
@@ -1449,11 +1432,10 @@ static int tcp_show_sock(struct nlmsghdr *nlh, struct filter *f)
 	if (show_details) {
 		if (r->idiag_uid)
 			printf(" uid:%u", (unsigned)r->idiag_uid);
-		printf(" ino:%u", r->idiag_inode);
-		printf(" sk:");
+		printf(" ino:%u", (unsigned)r->idiag_inode);
+		printf(" sk:%08x", r->id.idiag_cookie[0]);
 		if (r->id.idiag_cookie[1] != 0)
 			printf("%08x", r->id.idiag_cookie[1]);
- 		printf("%08x", r->id.idiag_cookie[0]);
 	}
 	if (show_mem || show_tcpinfo) {
 		printf("\n\t");
@@ -1465,7 +1447,7 @@ static int tcp_show_sock(struct nlmsghdr *nlh, struct filter *f)
 	return 0;
 }
 
-static int tcp_show_netlink(struct filter *f, FILE *dump_fp, int socktype)
+int tcp_show_netlink(struct filter *f, FILE *dump_fp, int socktype)
 {
 	int fd;
 	struct sockaddr_nl nladdr;
@@ -1495,7 +1477,7 @@ static int tcp_show_netlink(struct filter *f, FILE *dump_fp, int socktype)
 	req.r.idiag_family = AF_INET;
 	req.r.idiag_states = f->states;
 	if (show_mem)
-		req.r.idiag_ext |= (1<<(INET_DIAG_MEMINFO-1));
+		req.r.idiag_ext |= (1<<(INET_DIAG_MEMINFO-1)); 
 
 	if (show_tcpinfo) {
 		req.r.idiag_ext |= (1<<(INET_DIAG_INFO-1));
@@ -1503,9 +1485,9 @@ static int tcp_show_netlink(struct filter *f, FILE *dump_fp, int socktype)
 		req.r.idiag_ext |= (1<<(INET_DIAG_CONG-1));
 	}
 
-	iov[0] = (struct iovec){
-		.iov_base = &req,
-		.iov_len = sizeof(req)
+	iov[0] = (struct iovec){ 
+		.iov_base = &req, 
+		.iov_len = sizeof(req) 
 	};
 	if (f->f) {
 		bclen = ssfilter_bytecompile(f->f, &bc);
@@ -1517,18 +1499,18 @@ static int tcp_show_netlink(struct filter *f, FILE *dump_fp, int socktype)
 	}
 
 	msg = (struct msghdr) {
-		.msg_name = (void*)&nladdr,
+		.msg_name = (void*)&nladdr, 
 		.msg_namelen = sizeof(nladdr),
-		.msg_iov = iov,
+		.msg_iov = iov,	
 		.msg_iovlen = f->f ? 3 : 1,
 	};
 
 	if (sendmsg(fd, &msg, 0) < 0)
 		return -1;
 
-	iov[0] = (struct iovec){
-		.iov_base = buf,
-		.iov_len = sizeof(buf)
+	iov[0] = (struct iovec){ 
+		.iov_base = buf, 
+		.iov_len = sizeof(buf) 
 	};
 
 	while (1) {
@@ -1561,7 +1543,6 @@ static int tcp_show_netlink(struct filter *f, FILE *dump_fp, int socktype)
 		h = (struct nlmsghdr*)buf;
 		while (NLMSG_OK(h, status)) {
 			int err;
-			struct inet_diag_msg *r = NLMSG_DATA(h);
 
 			if (/*h->nlmsg_pid != rth->local.nl_pid ||*/
 			    h->nlmsg_seq != 123456)
@@ -1580,10 +1561,6 @@ static int tcp_show_netlink(struct filter *f, FILE *dump_fp, int socktype)
 				return 0;
 			}
 			if (!dump_fp) {
-				if (!(f->families & (1<<r->idiag_family))) {
-					h = NLMSG_NEXT(h, status);
-					continue;
-				}
 				err = tcp_show_sock(h, NULL);
 				if (err < 0)
 					return err;
@@ -1604,7 +1581,7 @@ skip_it:
 	return 0;
 }
 
-static int tcp_show_netlink_file(struct filter *f)
+int tcp_show_netlink_file(struct filter *f)
 {
 	FILE	*fp;
 	char	buf[8192];
@@ -1660,9 +1637,9 @@ static int tcp_show_netlink_file(struct filter *f)
 	}
 }
 
-static int tcp_show(struct filter *f, int socktype)
+int tcp_show(struct filter *f, int socktype)
 {
-	FILE *fp = NULL;
+	int fd = -1;
 	char *buf = NULL;
 	int bufsize = 64*1024;
 
@@ -1676,7 +1653,6 @@ static int tcp_show(struct filter *f, int socktype)
 		return 0;
 
 	/* Sigh... We have to parse /proc/net/tcp... */
-
 
 	/* Estimate amount of sockets and try to allocate
 	 * huge buffer to read all the table at one read.
@@ -1705,21 +1681,18 @@ static int tcp_show(struct filter *f, int socktype)
 	}
 
 	if (f->families & (1<<AF_INET)) {
-		if ((fp = net_tcp_open()) == NULL)
+		if ((fd = net_tcp_open()) < 0)
 			goto outerr;
-
-		setbuffer(fp, buf, bufsize);
-		if (generic_record_read(fp, tcp_show_line, f, AF_INET))
+		if (generic_record_read(fd, buf, bufsize, tcp_show_line, f, AF_INET))
 			goto outerr;
-		fclose(fp);
+		close(fd);
 	}
 
 	if ((f->families & (1<<AF_INET6)) &&
-	    (fp = net_tcp6_open()) != NULL) {
-		setbuffer(fp, buf, bufsize);
-		if (generic_record_read(fp, tcp_show_line, f, AF_INET6))
+	    (fd = net_tcp6_open()) >= 0) {
+		if (generic_record_read(fd, buf, bufsize, tcp_show_line, f, AF_INET6))
 			goto outerr;
-		fclose(fp);
+		close(fd);
 	}
 
 	free(buf);
@@ -1730,15 +1703,15 @@ outerr:
 		int saved_errno = errno;
 		if (buf)
 			free(buf);
-		if (fp)
-			fclose(fp);
+		if (fd >= 0)
+			close(fd);
 		errno = saved_errno;
 		return -1;
 	} while (0);
 }
 
 
-int dgram_show_line(char *line, const struct filter *f, int family)
+int dgram_show_line(char *line, struct filter *f, int family)
 {
 	struct tcpstat s;
 	char *loc, *rem, *data;
@@ -1792,7 +1765,7 @@ int dgram_show_line(char *line, const struct filter *f, int family)
 		return 0;
 
 	opt[0] = 0;
-	n = sscanf(data, "%x %x:%x %*x:%*x %*x %d %*d %u %d %llx %[^\n]\n",
+	n = sscanf(data, "%x %x:%x %*x:%*x %*x %d %*d %d %d %llx %[^\n]\n",
 	       &s.state, &s.wq, &s.rq,
 	       &s.uid, &s.ino,
 	       &s.refcnt, &s.sk, opt);
@@ -1819,7 +1792,7 @@ int dgram_show_line(char *line, const struct filter *f, int family)
 	if (show_details) {
 		if (s.uid)
 			printf(" uid=%u", (unsigned)s.uid);
-		printf(" ino=%u", s.ino);
+		printf(" ino=%u", (unsigned)s.ino);
 		printf(" sk=%llx", s.sk);
 		if (opt[0])
 			printf(" opt:\"%s\"", opt);
@@ -1832,31 +1805,33 @@ int dgram_show_line(char *line, const struct filter *f, int family)
 
 int udp_show(struct filter *f)
 {
-	FILE *fp = NULL;
+	int fd = -1;
+	char buf[8192];
+	int  bufsize = sizeof(buf);
 
 	dg_proto = UDP_PROTO;
 
 	if (f->families&(1<<AF_INET)) {
-		if ((fp = net_udp_open()) == NULL)
+		if ((fd = net_udp_open()) < 0)
 			goto outerr;
-		if (generic_record_read(fp, dgram_show_line, f, AF_INET))
+		if (generic_record_read(fd, buf, bufsize, dgram_show_line, f, AF_INET))
 			goto outerr;
-		fclose(fp);
+		close(fd);
 	}
 
 	if ((f->families&(1<<AF_INET6)) &&
-	    (fp = net_udp6_open()) != NULL) {
-		if (generic_record_read(fp, dgram_show_line, f, AF_INET6))
+	    (fd = net_udp6_open()) >= 0) {
+		if (generic_record_read(fd, buf, bufsize, dgram_show_line, f, AF_INET6))
 			goto outerr;
-		fclose(fp);
+		close(fd);
 	}
 	return 0;
 
 outerr:
 	do {
 		int saved_errno = errno;
-		if (fp)
-			fclose(fp);
+		if (fd >= 0)
+			close(fd);
 		errno = saved_errno;
 		return -1;
 	} while (0);
@@ -1864,31 +1839,33 @@ outerr:
 
 int raw_show(struct filter *f)
 {
-	FILE *fp = NULL;
+	int fd = -1;
+	char buf[8192];
+	int  bufsize = sizeof(buf);
 
 	dg_proto = RAW_PROTO;
 
 	if (f->families&(1<<AF_INET)) {
-		if ((fp = net_raw_open()) == NULL)
+		if ((fd = net_raw_open()) < 0)
 			goto outerr;
-		if (generic_record_read(fp, dgram_show_line, f, AF_INET))
+		if (generic_record_read(fd, buf, bufsize, dgram_show_line, f, AF_INET))
 			goto outerr;
-		fclose(fp);
+		close(fd);
 	}
 
 	if ((f->families&(1<<AF_INET6)) &&
-	    (fp = net_raw6_open()) != NULL) {
-		if (generic_record_read(fp, dgram_show_line, f, AF_INET6))
+	    (fd = net_raw6_open()) >= 0) {
+		if (generic_record_read(fd, buf, bufsize, dgram_show_line, f, AF_INET6))
 			goto outerr;
-		fclose(fp);
+		close(fd);
 	}
 	return 0;
 
 outerr:
 	do {
 		int saved_errno = errno;
-		if (fp)
-			fclose(fp);
+		if (fd >= 0)
+			close(fd);
 		errno = saved_errno;
 		return -1;
 	} while (0);
@@ -1961,13 +1938,13 @@ void unix_list_print(struct unixstat *list, struct filter *f)
 			if (strcmp(peer, "*") == 0)
 				memset(tst.remote.data, 0, sizeof(peer));
 			else
-				memcpy(tst.remote.data, &peer, sizeof(peer));
+				memcpy(tst.remote.data, &peer, sizeof(peer));  
 			if (run_ssfilter(f->f, &tst) == 0)
 				continue;
 		}
 
 		if (netid_width)
-			printf("%-*s ", netid_width,
+			printf("%-*s ", netid_width, 
 			       s->type == SOCK_STREAM ? "u_str" : "u_dgr");
 		if (state_width)
 			printf("%-*s ", state_width, sstate_name[s->state]);
@@ -1993,11 +1970,11 @@ int unix_show(struct filter *f)
 	int  cnt;
 	struct unixstat *list = NULL;
 
-	if ((fp = net_unix_open()) == NULL)
+	if ((fp = fdopen(net_unix_open(), "r")) == NULL)
 		return -1;
 	fgets(buf, sizeof(buf)-1, fp);
 
-	if (memcmp(buf, "Peer", 4) == 0)
+	if (memcmp(buf, "Peer", 4) == 0) 
 		newformat = 1;
 	cnt = 0;
 
@@ -2081,7 +2058,7 @@ int packet_show(struct filter *f)
 	if (!(f->states & (1<<SS_CLOSE)))
 		return 0;
 
-	if ((fp = net_packet_open()) == NULL)
+	if ((fp = fdopen(net_packet_open(), "r")) == NULL)
 		return -1;
 	fgets(buf, sizeof(buf)-1, fp);
 
@@ -2108,7 +2085,7 @@ int packet_show(struct filter *f)
 		}
 
 		if (netid_width)
-			printf("%-*s ", netid_width,
+			printf("%-*s ", netid_width, 
 			       type == SOCK_RAW ? "p_raw" : "p_dgr");
 		if (state_width)
 			printf("%-*s ", state_width, "UNCONN");
@@ -2117,7 +2094,7 @@ int packet_show(struct filter *f)
 			printf("%*s:", addr_width, "*");
 		} else {
 			char tb[16];
-			printf("%*s:", addr_width,
+			printf("%*s:", addr_width, 
 			       ll_proto_n2a(htons(prot), tb, sizeof(tb)));
 		}
 		if (iface == 0) {
@@ -2154,7 +2131,7 @@ int netlink_show(struct filter *f)
 	if (!(f->states & (1<<SS_CLOSE)))
 		return 0;
 
-	if ((fp = net_netlink_open()) == NULL)
+	if ((fp = fdopen(net_netlink_open(), "r")) == NULL)
 		return -1;
 	fgets(buf, sizeof(buf)-1, fp);
 
@@ -2176,7 +2153,7 @@ int netlink_show(struct filter *f)
 		}
 
 		if (netid_width)
-			printf("%-*s ", netid_width, "nl");
+			printf("%-*s ", netid_width, "nl"); 
 		if (state_width)
 			printf("%-*s ", state_width, "UNCONN");
 		printf("%-6d %-6d ", rq, wq);
@@ -2202,7 +2179,7 @@ int netlink_show(struct filter *f)
 					getenv("PROC_ROOT") ? : "/proc", pid);
 				if ((fp = fopen(procname, "r")) != NULL) {
 					if (fscanf(fp, "%*d (%[^)])", procname) == 1) {
-						sprintf(procname+strlen(procname), "/%d", pid);
+						sprintf(procname+strlen(procname), "/%d", pid);  
 						printf("%-*s ", serv_width, procname);
 						done = 1;
 					}
@@ -2240,7 +2217,7 @@ int get_snmp_int(char *proto, char *key, int *result)
 
 	*result = 0;
 
-	if ((fp = net_snmp_open()) == NULL)
+	if ((fp = fdopen(net_snmp_open(), "r")) == NULL)
 		return -1;
 
 	while (fgets(buf, sizeof(buf), fp) != NULL) {
@@ -2333,13 +2310,13 @@ int get_sockstat(struct sockstat *s)
 
 	memset(s, 0, sizeof(*s));
 
-	if ((fp = net_sockstat_open()) == NULL)
+	if ((fp = fdopen(net_sockstat_open(), "r")) == NULL)
 		return -1;
 	while(fgets(buf, sizeof(buf), fp) != NULL)
 		get_sockstat_line(buf, s);
 	fclose(fp);
 
-	if ((fp = net_sockstat6_open()) == NULL)
+	if ((fp = fdopen(net_sockstat6_open(), "r")) == NULL)
 		return 0;
 	while(fgets(buf, sizeof(buf), fp) != NULL)
 		get_sockstat_line(buf, s);
@@ -2376,7 +2353,7 @@ int print_summary(void)
 	printf("RAW	  %-9d %-9d %-9d\n", s.raw4+s.raw6, s.raw4, s.raw6);
 	printf("UDP	  %-9d %-9d %-9d\n", s.udp4+s.udp6, s.udp4, s.udp6);
 	printf("TCP	  %-9d %-9d %-9d\n", s.tcp4_hashed+s.tcp6_hashed, s.tcp4_hashed, s.tcp6_hashed);
-	printf("INET	  %-9d %-9d %-9d\n",
+	printf("INET	  %-9d %-9d %-9d\n", 
 	       s.raw4+s.udp4+s.tcp4_hashed+
 	       s.raw6+s.udp6+s.tcp6_hashed,
 	       s.raw4+s.udp4+s.tcp4_hashed,
@@ -2388,9 +2365,12 @@ int print_summary(void)
 	return 0;
 }
 
-static void _usage(FILE *dest)
+
+static void usage(void) __attribute__((noreturn));
+
+static void usage(void)
 {
-	fprintf(dest,
+	fprintf(stderr,
 "Usage: ss [ OPTIONS ]\n"
 "       ss [ OPTIONS ] [ FILTER ]\n"
 "   -h, --help		this message\n"
@@ -2422,19 +2402,6 @@ static void _usage(FILE *dest)
 "   -F, --filter=FILE   read filter information from FILE\n"
 "       FILTER := [ state TCP-STATE ] [ EXPRESSION ]\n"
 		);
-}
-
-static void help(void) __attribute__((noreturn));
-static void help(void)
-{
-	_usage(stdout);
-	exit(0);
-}
-
-static void usage(void) __attribute__((noreturn));
-static void usage(void)
-{
-	_usage(stderr);
 	exit(-1);
 }
 
@@ -2492,7 +2459,7 @@ static const struct option long_opts[] = {
 	{ "version", 0, 0, 'V' },
 	{ "help", 0, 0, 'h' },
 	{ 0 }
-
+	
 };
 
 int main(int argc, char *argv[])
@@ -2533,7 +2500,6 @@ int main(int argc, char *argv[])
 			break;
 		case 'p':
 			show_users++;
-			user_ent_hash_build();
 			break;
 		case 'd':
 			current_filter.dbs |= (1<<DCCP_DB);
@@ -2582,7 +2548,7 @@ int main(int argc, char *argv[])
 			else if (strcmp(optarg, "netlink") == 0)
 				preferred_family = AF_NETLINK;
 			else if (strcmp(optarg, "help") == 0)
-				help();
+				usage();
 			else {
 				fprintf(stderr, "ss: \"%s\" is invalid family\n", optarg);
 				usage();
@@ -2599,7 +2565,7 @@ int main(int argc, char *argv[])
 			p = p1 = optarg;
 			do {
 				if ((p1 = strchr(p, ',')) != NULL)
-					*p1 = 0;
+					*p1 = 0; 
 				if (strcmp(p, "all") == 0) {
 					current_filter.dbs = ALL_DB;
 				} else if (strcmp(p, "inet") == 0) {
@@ -2664,7 +2630,6 @@ int main(int argc, char *argv[])
 			exit(0);
 		case 'h':
 		case '?':
-			help();
 		default:
 			usage();
 		}
@@ -2697,7 +2662,9 @@ int main(int argc, char *argv[])
 		int mask2;
 		if (preferred_family == AF_INET ||
 		    preferred_family == AF_INET6) {
-			mask2= current_filter.dbs;
+			mask2= (1<<TCP_DB);
+			if (!do_default)
+				mask2 = (1<<UDP_DB)|(1<<RAW_DB);
 		} else if (preferred_family == AF_PACKET) {
 			mask2 = PACKET_DBM;
 		} else if (preferred_family == AF_UNIX) {
@@ -2821,7 +2788,7 @@ int main(int argc, char *argv[])
 	if (addrp_width < 15+serv_width+1)
 		addrp_width = 15+serv_width+1;
 
-	addr_width = addrp_width - serv_width - 1;
+	addr_width = addrp_width - serv_width - 1; 
 
 	if (netid_width)
 		printf("%-*s ", netid_width, "Netid");
@@ -2833,6 +2800,7 @@ int main(int argc, char *argv[])
 	       addr_width, "Local Address", serv_width, "Port",
 	       addr_width, "Peer Address", serv_width, "Port");
 
+//printf("%08x %08x %08x\n", current_filter.dbs, current_filter.states, current_filter.families);
 	fflush(stdout);
 
 	if (current_filter.dbs & (1<<NETLINK_DB))
