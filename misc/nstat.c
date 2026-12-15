@@ -37,6 +37,7 @@ int reset_history;
 int ignore_history;
 int no_output;
 int json_output;
+int pretty;
 int no_update;
 int scan_interval;
 int time_constant;
@@ -177,14 +178,12 @@ static int count_spaces(const char *line)
 
 static void load_ugly_table(FILE *fp)
 {
-	char *buf = NULL;
-	size_t buflen = 0;
-	ssize_t nread;
+	char buf[4096];
 	struct nstat_ent *db = NULL;
 	struct nstat_ent *n;
 
-	while ((nread = getline(&buf, &buflen, fp)) != -1) {
-		char idbuf[4096];
+	while (fgets(buf, sizeof(buf), fp) != NULL) {
+		char idbuf[sizeof(buf)];
 		int  off;
 		char *p;
 		int count1, count2, skip = 0;
@@ -220,8 +219,7 @@ static void load_ugly_table(FILE *fp)
 			p = next;
 		}
 		n = db;
-		nread = getline(&buf, &buflen, fp);
-		if (nread == -1)
+		if (fgets(buf, sizeof(buf), fp) == NULL)
 			abort();
 		count2 = count_spaces(buf);
 		if (count2 > count1)
@@ -240,7 +238,6 @@ static void load_ugly_table(FILE *fp)
 				n = n->next;
 		} while (p > buf + off + 2);
 	}
-	free(buf);
 
 	while (db) {
 		n = db;
@@ -528,18 +525,18 @@ static void usage(void) __attribute__((noreturn));
 static void usage(void)
 {
 	fprintf(stderr,
-		"Usage: nstat [OPTION] [ PATTERN [ PATTERN ] ]\n"
-		"   -h, --help		this message\n"
-		"   -a, --ignore	ignore history\n"
-		"   -d, --scan=SECS	sample every statistics every SECS\n"
-		"   -j, --json		format output in JSON\n"
-		"   -n, --nooutput	do history only\n"
-		"   -p, --pretty	pretty print\n"
-		"   -r, --reset		reset history\n"
-		"   -s, --noupdate	don't update history\n"
-		"   -t, --interval=SECS	report average over the last SECS\n"
-		"   -V, --version	output version information\n"
-		"   -z, --zeros		show entries with zero activity\n");
+"Usage: nstat [OPTION] [ PATTERN [ PATTERN ] ]\n"
+"   -h, --help           this message\n"
+"   -a, --ignore         ignore history\n"
+"   -d, --scan=SECS      sample every statistics every SECS\n"
+"   -j, --json           format output in JSON\n"
+"   -n, --nooutput       do history only\n"
+"   -p, --pretty         pretty print\n"
+"   -r, --reset          reset history\n"
+"   -s, --noupdate       don't update history\n"
+"   -t, --interval=SECS  report average over the last SECS\n"
+"   -V, --version        output version information\n"
+"   -z, --zeros          show entries with zero activity\n");
 	exit(-1);
 }
 
@@ -709,18 +706,12 @@ int main(int argc, char *argv[])
 	    && verify_forging(fd) == 0) {
 		FILE *sfp = fdopen(fd, "r");
 
-		if (!sfp) {
-			fprintf(stderr, "nstat: fdopen failed: %s\n",
-				strerror(errno));
-			close(fd);
-		} else {
-			load_good_table(sfp);
-			if (hist_db && source_mismatch) {
-				fprintf(stderr, "nstat: history is stale, ignoring it.\n");
-				hist_db = NULL;
-			}
-			fclose(sfp);
+		load_good_table(sfp);
+		if (hist_db && source_mismatch) {
+			fprintf(stderr, "nstat: history is stale, ignoring it.\n");
+			hist_db = NULL;
 		}
+		fclose(sfp);
 	} else {
 		if (fd >= 0)
 			close(fd);

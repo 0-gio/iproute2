@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <syslog.h>
 #include <fcntl.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -24,7 +25,7 @@
 
 const char *inet_proto_n2a(int proto, char *buf, int len)
 {
-	static char *ncache;
+	static char ncache[16];
 	static int icache = -1;
 	struct protoent *pe;
 
@@ -32,12 +33,10 @@ const char *inet_proto_n2a(int proto, char *buf, int len)
 		return ncache;
 
 	pe = getprotobynumber(proto);
-	if (pe && !numeric) {
-		if (icache != -1)
-			free(ncache);
+	if (pe) {
 		icache = proto;
-		ncache = strdup(pe->p_name);
-		strlcpy(buf, pe->p_name, len);
+		strncpy(ncache, pe->p_name, 16);
+		strncpy(buf, pe->p_name, len);
 		return buf;
 	}
 	snprintf(buf, len, "ipproto-%d", proto);
@@ -46,23 +45,24 @@ const char *inet_proto_n2a(int proto, char *buf, int len)
 
 int inet_proto_a2n(const char *buf)
 {
-	static char *ncache;
+	static char ncache[16];
 	static int icache = -1;
 	struct protoent *pe;
-	__u8 ret;
 
-	if (icache != -1 && strcmp(ncache, buf) == 0)
+	if (icache>=0 && strcmp(ncache, buf) == 0)
 		return icache;
 
-	if (!get_u8(&ret, buf, 10))
+	if (buf[0] >= '0' && buf[0] <= '9') {
+		__u8 ret;
+		if (get_u8(&ret, buf, 10))
+			return -1;
 		return ret;
+	}
 
 	pe = getprotobyname(buf);
 	if (pe) {
-		if (icache != -1)
-			free(ncache);
 		icache = pe->p_proto;
-		ncache = strdup(pe->p_name);
+		strncpy(ncache, pe->p_name, 16);
 		return pe->p_proto;
 	}
 	return -1;
