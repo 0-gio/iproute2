@@ -1,4 +1,4 @@
-DESTDIR=
+DESTDIR=/usr/
 ROOTDIR=$(DESTDIR)
 LIBDIR=/usr/lib/
 SBINDIR=/sbin
@@ -26,26 +26,16 @@ ADDLIB+=dnet_ntop.o dnet_pton.o
 
 #options for ipx
 ADDLIB+=ipx_ntop.o ipx_pton.o
-# add by ZQQ
-KERNEL_INCLUDE = $(KERNELDIR)
-CC = $(TOOLPREFIX)gcc
-AR = $(TOOLPREFIX)ar
-LD = $(TOOLPREFIX)ld
-AS = $(TOOLPREFIX)as
-#RANLIB=$(TOOLPREFIX)ranlib
-#end added by ZQQ
 
-HOSTCC = $(TOOLPREFIX)gcc
+CC = gcc
+HOSTCC = gcc
 CCOPTS = -D_GNU_SOURCE -O2 -Wstrict-prototypes -Wall
 CFLAGS = $(CCOPTS) -I../include $(DEFINES)
 YACCFLAGS = -d -t -v
 
 LDLIBS += -L../lib -lnetlink -lutil
 
-#changed by ZQQ
-#SUBDIRS=lib ip tc misc netem genl
-SUBDIRS=lib ip
-
+SUBDIRS=lib ip tc misc netem genl
 
 LIBNETLINK=../lib/libnetlink.a ../lib/libutil.a
 
