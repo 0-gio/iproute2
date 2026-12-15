@@ -21,21 +21,21 @@
 static void explain(void)
 {
 	fprintf(stderr,
-		"Usage: ... flow ...\n"
-		"\n"
-		" [mapping mode]: map key KEY [ OPS ] ...\n"
-		" [hashing mode]: hash keys KEY-LIST ... [ perturb SECS ]\n"
-		"\n"
-		"                 [ divisor NUM ] [ baseclass ID ] [ match EMATCH_TREE ]\n"
-		"                 [ action ACTION_SPEC ]\n"
-		"\n"
-		"KEY-LIST := [ KEY-LIST , ] KEY\n"
-		"KEY      := [ src | dst | proto | proto-src | proto-dst | iif | priority |\n"
-		"              mark | nfct | nfct-src | nfct-dst | nfct-proto-src |\n"
-		"              nfct-proto-dst | rt-classid | sk-uid | sk-gid |\n"
-		"              vlan-tag | rxhash ]\n"
-		"OPS      := [ or NUM | and NUM | xor NUM | rshift NUM | addend NUM ]\n"
-		"ID       := X:Y\n"
+"Usage: ... flow ...\n"
+"\n"
+" [mapping mode]: map key KEY [ OPS ] ...\n"
+" [hashing mode]: hash keys KEY-LIST ... [ perturb SECS ]\n"
+"\n"
+"                 [ divisor NUM ] [ baseclass ID ] [ match EMATCH_TREE ]\n"
+"                 [ action ACTION_SPEC ]\n"
+"\n"
+"KEY-LIST := [ KEY-LIST , ] KEY\n"
+"KEY      := [ src | dst | proto | proto-src | proto-dst | iif | priority |\n"
+"              mark | nfct | nfct-src | nfct-dst | nfct-proto-src |\n"
+"              nfct-proto-dst | rt-classid | sk-uid | sk-gid |\n"
+"              vlan-tag | rxhash ]\n"
+"OPS      := [ or NUM | and NUM | xor NUM | rshift NUM | addend NUM ]\n"
+"ID       := X:Y\n"
 	);
 }
 
@@ -147,7 +147,8 @@ static int flow_parse_opt(struct filter_util *fu, char *handle,
 		}
 	}
 
-	tail = addattr_nest(n, 4096, TCA_OPTIONS);
+	tail = NLMSG_TAIL(n);
+	addattr_l(n, 4096, TCA_OPTIONS, NULL, 0);
 
 	while (argc > 0) {
 		if (matches(*argv, "map") == 0) {
@@ -258,7 +259,7 @@ static int flow_parse_opt(struct filter_util *fu, char *handle,
 		addattr32(n, 4096, TCA_FLOW_XOR, xor);
 	}
 
-	addattr_nest_end(n, tail);
+	tail->rta_len = (void *)NLMSG_TAIL(n) - (void *)tail;
 	return 0;
 }
 
@@ -346,7 +347,7 @@ static int flow_print_opt(struct filter_util *fu, FILE *f, struct rtattr *opt,
 		tc_print_police(f, tb[TCA_FLOW_POLICE]);
 	if (tb[TCA_FLOW_ACT]) {
 		fprintf(f, "\n");
-		tc_print_action(f, tb[TCA_FLOW_ACT], 0);
+		tc_print_action(f, tb[TCA_FLOW_ACT]);
 	}
 	return 0;
 }

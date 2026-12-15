@@ -19,6 +19,7 @@
 #include <arpa/inet.h>
 #include <string.h>
 #include <linux/if.h>
+#include <limits.h> /* LONG_MIN, LONG_MAX */
 
 #include <avm/tafilter_api.h>
 
@@ -111,7 +112,7 @@ static int tafilter_print_opt(struct filter_util *qu, FILE *f,
 	}
 
 	if (tb[TCA_TAFILTER_ACT]) {
-		tc_print_action(f, tb[TCA_TAFILTER_ACT], 0);
+		tc_print_action(f, tb[TCA_TAFILTER_ACT]);
 	}
 
 	return 0;
