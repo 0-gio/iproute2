@@ -6,12 +6,14 @@ ip-tunnel - tunnel configuration
 .ad l
 .in +8
 .ti -8
-.B ip tunnel help
+.B ip
+.RI "[ " OPTIONS " ]"
+.B tunnel
+.RI " { " COMMAND " | "
+.BR help " }"
 .sp
 .ti -8
-.BR "ip "
-.RI "[ " OPTIONS " ]"
-.BR "tunnel" " { " add " | " change " | " del " | " show " | " prl " }"
+.BR "ip tunnel" " { " add " | " change " | " del " | " show " | " prl " }"
 .RI "[ " NAME " ]"
 .br
 .RB "[ " mode
@@ -27,7 +29,7 @@ ip-tunnel - tunnel configuration
 .br
 .RB "[ " encaplimit
 .IR ELIM " ]"
-.RB "[ " ttl "|" hoplimit
+.RB "[ " ttl
 .IR TTL " ]"
 .br
 .RB "[ " tos
@@ -48,7 +50,7 @@ ip-tunnel - tunnel configuration
 
 .ti -8
 .IR MODE " := "
-.RB " { " ipip " | " gre " | " sit " | " isatap " | " vti " | " ip6ip6 " | " ipip6 " | " ip6gre " | " vti6 " | " any " }"
+.RB " { " ipip " | " gre " | " sit " | " isatap " | " ip6ip6 " | " ipip6 " | " any " }"
 
 .ti -8
 .IR ADDR " := { " IP_ADDRESS " |"
@@ -84,7 +86,7 @@ objects are tunnels, encapsulating packets in IP packets and then
 sending them over the IP infrastructure.
 The encapsulating (or outer) address family is specified by the
 .B -f
-option. The default is IPv4.
+option.  The default is IPv4.
 
 .TP
 .B ip tunnel add
@@ -105,10 +107,10 @@ select the tunnel device name.
 set the tunnel mode. Available modes depend on the encapsulating address family.
 .br
 Modes for IPv4 encapsulation available:
-.BR ipip ", " sit ", " isatap ", " vti ", and " gre "."
+.BR ipip ", " sit ", " isatap " and " gre "."
 .br
 Modes for IPv6 encapsulation available:
-.BR ip6ip6 ", " ipip6 ", " ip6gre ", " vti6 ", and " any "."
+.BR ip6ip6 ", " ipip6 " and " any "."
 
 .TP
 .BI remote " ADDRESS"
@@ -121,9 +123,7 @@ It must be an address on another interface of this host.
 
 .TP
 .BI ttl " N"
-.TP
-.BI hoplimit " N"
-set a fixed TTL (IPv4) or hoplimit (IPv6)
+set a fixed TTL
 .I N
 on tunneled packets.
 .I N
@@ -168,7 +168,7 @@ changes.
 .TP
 .B nopmtudisc
 disable Path MTU Discovery on this tunnel.
-It is enabled by default. Note that a fixed ttl is incompatible
+It is enabled by default.  Note that a fixed ttl is incompatible
 with this option: tunneling with a fixed ttl always makes pmtu
 discovery.
 
@@ -199,7 +199,7 @@ flag calculates checksums for outgoing packets.
 The
 .B icsum
 flag requires that all input packets have the correct
-checksum. The
+checksum.  The
 .B csum
 flag is equivalent to the combination
 .BR "icsum ocsum" .
@@ -218,12 +218,12 @@ The
 .B  seq
 flag is equivalent to the combination
 .BR "iseq oseq" .
-.B It doesn't work. Don't use it.
+.B It isn't work. Don't use it.
 
 .TP
 .BI encaplim " ELIM"
 .RB ( " only IPv6 tunnels " )
-set a fixed encapsulation limit. Default is 4.
+set a fixed encapsulation limit.  Default is 4.
 
 .TP
 .BI flowlabel " FLOWLABEL"
