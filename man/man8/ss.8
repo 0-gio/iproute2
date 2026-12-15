@@ -12,9 +12,6 @@ to
 It can display more TCP and state informations than other tools.
 
 .SH OPTIONS
-When no option is used ss displays a list of 
-open non-listening TCP sockets that have established connection.
-.TP
 These programs follow the usual GNU command line syntax, with long
 options starting with two dashes (`-').
 A summary of options is included below.
@@ -26,16 +23,16 @@ Show summary of options.
 Output version information.
 .TP
 .B \-n, \-\-numeric
-Do not try to resolve service names.
+Do now try to resolve service names.
 .TP
 .B \-r, \-\-resolve
 Try to resolve numeric address/ports.
 .TP
 .B \-a, \-\-all
-Display both listening and non-listening (for TCP this means established connections) sockets.
+Display all sockets.
 .TP
 .B \-l, \-\-listening
-Display only listening sockets (these are omitted by default).
+Display listening sockets.
 .TP
 .B \-o, \-\-options
 Show timer information.
@@ -64,33 +61,33 @@ Display only IP version 4 sockets (alias for -f inet).
 Display only IP version 6 sockets (alias for -f inet6).
 .TP
 .B \-0, \-\-packet
-Display PACKET sockets (alias for -f link).
+Display PACKET sockets.
 .TP
 .B \-t, \-\-tcp
-Display TCP sockets.
+Display only TCP sockets.
 .TP
 .B \-u, \-\-udp
-Display UDP sockets.
+Display only UDP sockets.
 .TP
 .B \-d, \-\-dccp
-Display DCCP sockets.
+Display only DCCP sockets.
 .TP
 .B \-w, \-\-raw
-Display RAW sockets.
+Display only RAW sockets.
 .TP
 .B \-x, \-\-unix
-Display Unix domain sockets (alias for -f unix).
+Display only Unix domain sockets.
 .TP
 .B \-f FAMILY, \-\-family=FAMILY
 Display sockets of type FAMILY.
 Currently the following families are supported: unix, inet, inet6, link, netlink.
 .TP
-.B \-A QUERY, \-\-query=QUERY, \-\-socket=QUERY
+.B \-A QUERY, \-\-query=QUERY
 List of socket tables to dump, separated by commas. The following identifiers
 are understood: all, inet, tcp, udp, raw, unix, packet, netlink, unix_dgram,
 unix_stream, packet_raw, packet_dgram.
 .TP
-.B \-D FILE, \-\-diag=FILE
+.B \-D FILE
 Do not display anything, just dump raw information about TCP sockets to FILE after applying filters. If FILE is - stdout is used.
 .TP
 .B \-F FILE, \-\-filter=FILE

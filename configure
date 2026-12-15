@@ -2,6 +2,9 @@
 # This is not an autconf generated configure
 #
 INCLUDE=${1:-"$PWD/include"}
+CC=${2}
+
+echo "Running iproute2/configure $1 $2"
 
 check_atm()
 {
@@ -13,7 +16,7 @@ int main(int argc, char **argv) {
 	return 0;
 }
 EOF
-${CROSS_COMPILE}gcc -I$INCLUDE -o /tmp/atmtest /tmp/atmtest.c -latm >/dev/null 2>&1
+${CC} -I$INCLUDE -o /tmp/atmtest /tmp/atmtest.c -latm >/dev/null 2>&1 
 if [ $? -eq 0 ]
 then
     echo "TC_CONFIG_ATM:=y" >>Config
@@ -47,7 +50,7 @@ int main(int argc, char **argv)
 
 EOF
 
-if ${CROSS_COMPILE}gcc -I$INCLUDE $IPTC -o /tmp/ipttest /tmp/ipttest.c $IPTL -ldl -lxtables >/dev/null 2>&1
+if ${CC} -I$INCLUDE $IPTC -o /tmp/ipttest /tmp/ipttest.c $IPTL -ldl -lxtables >/dev/null 2>&1
 then
 	echo "TC_CONFIG_XT:=y" >>Config
 	echo "using xtables"
@@ -63,7 +66,7 @@ then
 	return
 fi
 
-#check if we dont need our internal header ..
+#check if we need dont our internal header ..
 cat >/tmp/ipttest.c <<EOF
 #include <xtables.h>
 char *lib_dir;
@@ -84,7 +87,7 @@ int main(int argc, char **argv) {
 }
 
 EOF
-${CROSS_COMPILE}gcc -I$INCLUDE $IPTC -o /tmp/ipttest /tmp/ipttest.c $IPTL -ldl >/dev/null 2>&1
+${CC} -I$INCLUDE $IPTC -o /tmp/ipttest /tmp/ipttest.c $IPTL -ldl >/dev/null 2>&1
 
 if [ $? -eq 0 ]
 then
@@ -124,7 +127,7 @@ int main(int argc, char **argv) {
 }
 
 EOF
-${CROSS_COMPILE}gcc -I$INCLUDE $IPTC -o /tmp/ipttest /tmp/ipttest.c $IPTL -ldl >/dev/null 2>&1
+${CC} -I$INCLUDE $IPTC -o /tmp/ipttest /tmp/ipttest.c $IPTL -ldl >/dev/null 2>&1
 
 if [ $? -eq 0 ]
 then
@@ -142,11 +145,6 @@ check_ipt()
 	fi
 }
 
-check_ipt_lib_dir()
-{
-	echo "IPT_LIB_DIR:=/usr/lib/xtables" >> Config
-}
-
 echo "# Generated config based on" $INCLUDE >Config
 
 echo "TC schedulers"
@@ -160,5 +158,3 @@ check_xt_old
 check_xt_old_internal_h
 check_ipt
 
-echo -n "iptables modules directory: "
-check_ipt_lib_dir
