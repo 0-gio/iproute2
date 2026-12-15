@@ -15,10 +15,10 @@ NLOBJ=libgenl.o ll_map.o libnetlink.o
 all: libnetlink.a libutil.a
 
 libnetlink.a: $(NLOBJ)
-	$(QUIET_AR)$(AR) rcs $@ $^
+	$(AR) rcs $@ $(NLOBJ)
 
 libutil.a: $(UTILOBJ) $(ADDLIB)
-	$(QUIET_AR)$(AR) rcs $@ $^
+	$(AR) rcs $@ $(UTILOBJ) $(ADDLIB)
 
 install install-strip:
 

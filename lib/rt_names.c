@@ -18,13 +18,15 @@
 #include <sys/time.h>
 #include <sys/socket.h>
 #include <dirent.h>
-#include <limits.h>
 
 #include <asm/types.h>
 #include <linux/rtnetlink.h>
 
 #include "rt_names.h"
-#include "utils.h"
+
+#ifndef CONFDIR
+#define CONFDIR "/etc/iproute2"
+#endif
 
 #define NAME_MAX_LEN 512
 
@@ -559,12 +561,8 @@ const char *rtnl_group_n2a(int id, char *buf, int len)
 
 	for (i = 0; i < 256; i++) {
 		entry = rtnl_group_hash[i];
-
-		while (entry) {
-			if (entry->id == id)
-				return entry->name;
-			entry = entry->next;
-		}
+		if (entry && entry->id == id)
+			return entry->name;
 	}
 
 	snprintf(buf, len, "%d", id);
