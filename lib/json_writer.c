@@ -1,9 +1,13 @@
-/* SPDX-License-Identifier: (GPL-2.0 OR BSD-2-Clause) */
 /*
  * Simple streaming JSON writer
  *
  * This takes care of the annoying bits of JSON syntax like the commas
  * after elements
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version
+ * 2 of the License, or (at your option) any later version.
  *
  * Authors:	Stephen Hemminger <stephen@networkplumber.org>
  */
@@ -29,7 +33,7 @@ struct json_writer {
 static void jsonw_indent(json_writer_t *self)
 {
 	unsigned i;
-	for (i = 0; i < self->depth; ++i)
+	for (i = 0; i <= self->depth; ++i)
 		fputs("    ", self->out);
 }
 
@@ -98,6 +102,7 @@ json_writer_t *jsonw_new(FILE *f)
 		self->depth = 0;
 		self->pretty = false;
 		self->sep = '\0';
+		putc('{', self->out);
 	}
 	return self;
 }
@@ -108,7 +113,8 @@ void jsonw_destroy(json_writer_t **self_p)
 	json_writer_t *self = *self_p;
 
 	assert(self->depth == 0);
-	fputs("\n", self->out);
+	jsonw_eol(self);
+	fputs("}\n", self->out);
 	fflush(self->out);
 	free(self);
 	*self_p = NULL;
@@ -152,8 +158,7 @@ void jsonw_name(json_writer_t *self, const char *name)
 		putc(' ', self->out);
 }
 
-__attribute__((format(printf, 2, 3)))
-void jsonw_printf(json_writer_t *self, const char *fmt, ...)
+static void jsonw_printf(json_writer_t *self, const char *fmt, ...)
 {
 	va_list ap;
 
@@ -177,15 +182,10 @@ void jsonw_end_object(json_writer_t *self)
 void jsonw_start_array(json_writer_t *self)
 {
 	jsonw_begin(self, '[');
-	if (self->pretty)
-		putc(' ', self->out);
 }
 
 void jsonw_end_array(json_writer_t *self)
 {
-	if (self->pretty && self->sep)
-		putc(' ', self->out);
-	self->sep = '\0';
 	jsonw_end(self, ']');
 }
 
@@ -201,6 +201,7 @@ void jsonw_bool(json_writer_t *self, bool val)
 	jsonw_printf(self, "%s", val ? "true" : "false");
 }
 
+#ifdef notused
 void jsonw_null(json_writer_t *self)
 {
 	jsonw_printf(self, "null");
@@ -210,15 +211,11 @@ void jsonw_float(json_writer_t *self, double num)
 {
 	jsonw_printf(self, "%g", num);
 }
+#endif
 
-void jsonw_hu(json_writer_t *self, unsigned short num)
+void jsonw_uint(json_writer_t *self, uint64_t num)
 {
-	jsonw_printf(self, "%hu", num);
-}
-
-void jsonw_uint(json_writer_t *self, unsigned int num)
-{
-	jsonw_printf(self, "%u", num);
+	jsonw_printf(self, "%"PRIu64, num);
 }
 
 void jsonw_u64(json_writer_t *self, uint64_t num)
@@ -226,27 +223,7 @@ void jsonw_u64(json_writer_t *self, uint64_t num)
 	jsonw_printf(self, "%"PRIu64, num);
 }
 
-void jsonw_xint(json_writer_t *self, uint64_t num)
-{
-	jsonw_printf(self, "%"PRIx64, num);
-}
-
-void jsonw_luint(json_writer_t *self, unsigned long int num)
-{
-	jsonw_printf(self, "%lu", num);
-}
-
-void jsonw_lluint(json_writer_t *self, unsigned long long int num)
-{
-	jsonw_printf(self, "%llu", num);
-}
-
-void jsonw_int(json_writer_t *self, int num)
-{
-	jsonw_printf(self, "%d", num);
-}
-
-void jsonw_s64(json_writer_t *self, int64_t num)
+void jsonw_int(json_writer_t *self, int64_t num)
 {
 	jsonw_printf(self, "%"PRId64, num);
 }
@@ -264,13 +241,15 @@ void jsonw_bool_field(json_writer_t *self, const char *prop, bool val)
 	jsonw_bool(self, val);
 }
 
+#ifdef notused
 void jsonw_float_field(json_writer_t *self, const char *prop, double val)
 {
 	jsonw_name(self, prop);
 	jsonw_float(self, val);
 }
+#endif
 
-void jsonw_uint_field(json_writer_t *self, const char *prop, unsigned int num)
+void jsonw_uint_field(json_writer_t *self, const char *prop, uint64_t num)
 {
 	jsonw_name(self, prop);
 	jsonw_uint(self, num);
@@ -282,58 +261,25 @@ void jsonw_u64_field(json_writer_t *self, const char *prop, uint64_t num)
 	jsonw_u64(self, num);
 }
 
-void jsonw_xint_field(json_writer_t *self, const char *prop, uint64_t num)
-{
-	jsonw_name(self, prop);
-	jsonw_xint(self, num);
-}
-
-void jsonw_hu_field(json_writer_t *self, const char *prop, unsigned short num)
-{
-	jsonw_name(self, prop);
-	jsonw_hu(self, num);
-}
-
-void jsonw_luint_field(json_writer_t *self,
-			const char *prop,
-			unsigned long int num)
-{
-	jsonw_name(self, prop);
-	jsonw_luint(self, num);
-}
-
-void jsonw_lluint_field(json_writer_t *self,
-			const char *prop,
-			unsigned long long int num)
-{
-	jsonw_name(self, prop);
-	jsonw_lluint(self, num);
-}
-
-void jsonw_int_field(json_writer_t *self, const char *prop, int num)
+void jsonw_int_field(json_writer_t *self, const char *prop, int64_t num)
 {
 	jsonw_name(self, prop);
 	jsonw_int(self, num);
 }
 
-void jsonw_s64_field(json_writer_t *self, const char *prop, int64_t num)
-{
-	jsonw_name(self, prop);
-	jsonw_s64(self, num);
-}
-
+#ifdef notused
 void jsonw_null_field(json_writer_t *self, const char *prop)
 {
 	jsonw_name(self, prop);
 	jsonw_null(self);
 }
+#endif
 
 #ifdef TEST
 int main(int argc, char **argv)
 {
 	json_writer_t *wr = jsonw_new(stdout);
 
-	jsonw_start_object(wr);
 	jsonw_pretty(wr, true);
 	jsonw_name(wr, "Vyatta");
 	jsonw_start_object(wr);
@@ -370,7 +316,6 @@ int main(int argc, char **argv)
 
 	jsonw_end_object(wr);
 
-	jsonw_end_object(wr);
 	jsonw_destroy(&wr);
 	return 0;
 }

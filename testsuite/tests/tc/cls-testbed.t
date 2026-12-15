@@ -1,7 +1,7 @@
 #!/bin/bash
 # vim: ft=sh
 
-. lib/generic.sh
+source lib/generic.sh
 
 QDISCS="cbq htb dsmark"
 
