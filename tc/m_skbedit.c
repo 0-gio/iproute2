@@ -33,7 +33,7 @@ static void explain(void)
 	fprintf(stderr, "Usage: ... skbedit <[QM] [PM] [MM] [PT] [IF]>\n"
 		"QM = queue_mapping QUEUE_MAPPING\n"
 		"PM = priority PRIORITY\n"
-		"MM = mark MARK[/MASK]\n"
+		"MM = mark MARK\n"
 		"PT = ptype PACKETYPE\n"
 		"IF = inheritdsfield\n"
 		"PACKETYPE = is one of:\n"
@@ -41,7 +41,6 @@ static void explain(void)
 		"QUEUE_MAPPING = device transmit queue to use\n"
 		"PRIORITY = classID to assign to priority field\n"
 		"MARK = firewall mark to set\n"
-		"MASK = mask applied to firewall mark (0xffffffff by default)\n"
 		"note: inheritdsfield maps DS field to skb->priority\n");
 }
 
@@ -62,7 +61,7 @@ parse_skbedit(struct action_util *a, int *argc_p, char ***argv_p, int tca_id,
 	struct rtattr *tail;
 	unsigned int tmp;
 	__u16 queue_mapping, ptype;
-	__u32 flags = 0, priority, mark, mask;
+	__u32 flags = 0, priority, mark;
 	__u64 pure_flags = 0;
 	struct tc_skbedit sel = { 0 };
 
@@ -90,25 +89,11 @@ parse_skbedit(struct action_util *a, int *argc_p, char ***argv_p, int tca_id,
 			}
 			ok++;
 		} else if (matches(*argv, "mark") == 0) {
-			char *slash;
-
-			NEXT_ARG();
-			slash = strchr(*argv, '/');
-			if (slash)
-				*slash = '\0';
-
 			flags |= SKBEDIT_F_MARK;
+			NEXT_ARG();
 			if (get_u32(&mark, *argv, 0)) {
 				fprintf(stderr, "Illegal mark\n");
 				return -1;
-			}
-
-			if (slash) {
-				if (get_u32(&mask, slash + 1, 0)) {
-					fprintf(stderr, "Illegal mask\n");
-					return -1;
-				}
-				flags |= SKBEDIT_F_MASK;
 			}
 			ok++;
 		} else if (matches(*argv, "ptype") == 0) {
@@ -148,7 +133,7 @@ parse_skbedit(struct action_util *a, int *argc_p, char ***argv_p, int tca_id,
 		if (matches(*argv, "index") == 0) {
 			NEXT_ARG();
 			if (get_u32(&sel.index, *argv, 10)) {
-				fprintf(stderr, "skbedit: Illegal \"index\"\n");
+				fprintf(stderr, "Pedit: Illegal \"index\"\n");
 				return -1;
 			}
 			argc--;
@@ -174,9 +159,6 @@ parse_skbedit(struct action_util *a, int *argc_p, char ***argv_p, int tca_id,
 	if (flags & SKBEDIT_F_MARK)
 		addattr_l(n, MAX_MSG, TCA_SKBEDIT_MARK,
 			  &mark, sizeof(mark));
-	if (flags & SKBEDIT_F_MASK)
-		addattr_l(n, MAX_MSG, TCA_SKBEDIT_MASK,
-			  &mask, sizeof(mask));
 	if (flags & SKBEDIT_F_PTYPE)
 		addattr_l(n, MAX_MSG, TCA_SKBEDIT_PTYPE,
 			  &ptype, sizeof(ptype));
@@ -196,19 +178,20 @@ static int print_skbedit(struct action_util *au, FILE *f, struct rtattr *arg)
 	SPRINT_BUF(b1);
 	__u32 priority;
 	__u16 ptype;
-	struct tc_skbedit *p;
+	struct tc_skbedit *p = NULL;
 
-	print_string(PRINT_ANY, "kind", "%s ", "skbedit");
 	if (arg == NULL)
-		return 0;
+		return -1;
 
 	parse_rtattr_nested(tb, TCA_SKBEDIT_MAX, arg);
 
 	if (tb[TCA_SKBEDIT_PARMS] == NULL) {
-		fprintf(stderr, "Missing skbedit parameters\n");
+		print_string(PRINT_FP, NULL, "%s", "[NULL skbedit parameters]");
 		return -1;
 	}
 	p = RTA_DATA(tb[TCA_SKBEDIT_PARMS]);
+
+	print_string(PRINT_ANY, "kind", "%s ", "skbedit");
 
 	if (tb[TCA_SKBEDIT_QUEUE_MAPPING] != NULL) {
 		print_uint(PRINT_ANY, "queue_mapping", "queue_mapping %u",
@@ -222,10 +205,6 @@ static int print_skbedit(struct action_util *au, FILE *f, struct rtattr *arg)
 	if (tb[TCA_SKBEDIT_MARK] != NULL) {
 		print_uint(PRINT_ANY, "mark", " mark %u",
 			   rta_getattr_u32(tb[TCA_SKBEDIT_MARK]));
-	}
-	if (tb[TCA_SKBEDIT_MASK]) {
-		print_hex(PRINT_ANY, "mask", "/%#x",
-			  rta_getattr_u32(tb[TCA_SKBEDIT_MASK]));
 	}
 	if (tb[TCA_SKBEDIT_PTYPE] != NULL) {
 		ptype = rta_getattr_u16(tb[TCA_SKBEDIT_PTYPE]);
@@ -253,7 +232,7 @@ static int print_skbedit(struct action_util *au, FILE *f, struct rtattr *arg)
 
 	print_action_control(f, " ", p->action, "");
 
-	print_nl();
+	print_string(PRINT_FP, NULL, "%s", _SL_);
 	print_uint(PRINT_ANY, "index", "\t index %u", p->index);
 	print_int(PRINT_ANY, "ref", " ref %d", p->refcnt);
 	print_int(PRINT_ANY, "bind", " bind %d", p->bindcnt);
@@ -266,7 +245,7 @@ static int print_skbedit(struct action_util *au, FILE *f, struct rtattr *arg)
 		}
 	}
 
-	print_nl();
+	print_string(PRINT_FP, NULL, "%s", _SL_);
 
 	return 0;
 }

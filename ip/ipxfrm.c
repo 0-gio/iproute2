@@ -34,7 +34,6 @@
 #include <netdb.h>
 #include <linux/netlink.h>
 #include <linux/rtnetlink.h>
-#include <linux/udp.h>
 
 #include "utils.h"
 #include "xfrm.h"
@@ -187,7 +186,7 @@ const char *strxf_algotype(int type)
 	return str;
 }
 
-static const char *strxf_mask8(__u8 mask)
+const char *strxf_mask8(__u8 mask)
 {
 	static char str[16];
 	const int sn = sizeof(mask) * 8 - 1;
@@ -210,7 +209,7 @@ const char *strxf_mask32(__u32 mask)
 	return str;
 }
 
-static const char *strxf_share(__u8 share)
+const char *strxf_share(__u8 share)
 {
 	static char str[32];
 
@@ -271,7 +270,7 @@ const char *strxf_ptype(__u8 ptype)
 	return str;
 }
 
-static void xfrm_id_info_print(xfrm_address_t *saddr, struct xfrm_id *id,
+void xfrm_id_info_print(xfrm_address_t *saddr, struct xfrm_id *id,
 			__u8 mode, __u32 reqid, __u16 family, int force_spi,
 			FILE *fp, const char *prefix, const char *title)
 {
@@ -338,8 +337,7 @@ static const char *strxf_limit(__u64 limit)
 	return str;
 }
 
-static void xfrm_stats_print(struct xfrm_stats *s, FILE *fp,
-			     const char *prefix)
+void xfrm_stats_print(struct xfrm_stats *s, FILE *fp, const char *prefix)
 {
 	if (prefix)
 		fputs(prefix, fp);
@@ -373,7 +371,7 @@ static const char *strxf_time(__u64 time)
 	return str;
 }
 
-static void xfrm_lifetime_print(struct xfrm_lifetime_cfg *cfg,
+void xfrm_lifetime_print(struct xfrm_lifetime_cfg *cfg,
 			 struct xfrm_lifetime_cur *cur,
 			 FILE *fp, const char *prefix)
 {
@@ -498,8 +496,7 @@ void xfrm_selector_print(struct xfrm_selector *sel, __u16 family,
 }
 
 static void __xfrm_algo_print(struct xfrm_algo *algo, int type, int len,
-			      FILE *fp, const char *prefix, int newline,
-			      bool nokeys)
+			      FILE *fp, const char *prefix, int newline)
 {
 	int keylen;
 	int i;
@@ -523,9 +520,7 @@ static void __xfrm_algo_print(struct xfrm_algo *algo, int type, int len,
 		goto fin;
 	}
 
-	if (nokeys)
-		fprintf(fp, "<<Keys hidden>>");
-	else if (keylen > 0) {
+	if (keylen > 0) {
 		fprintf(fp, "0x");
 		for (i = 0; i < keylen; i++)
 			fprintf(fp, "%.2x", (unsigned char)algo->alg_key[i]);
@@ -540,13 +535,13 @@ static void __xfrm_algo_print(struct xfrm_algo *algo, int type, int len,
 }
 
 static inline void xfrm_algo_print(struct xfrm_algo *algo, int type, int len,
-				   FILE *fp, const char *prefix, bool nokeys)
+				   FILE *fp, const char *prefix)
 {
-	return __xfrm_algo_print(algo, type, len, fp, prefix, 1, nokeys);
+	return __xfrm_algo_print(algo, type, len, fp, prefix, 1);
 }
 
 static void xfrm_aead_print(struct xfrm_algo_aead *algo, int len,
-			    FILE *fp, const char *prefix, bool nokeys)
+			    FILE *fp, const char *prefix)
 {
 	struct xfrm_algo *base_algo = alloca(sizeof(*base_algo) + algo->alg_key_len / 8);
 
@@ -554,8 +549,7 @@ static void xfrm_aead_print(struct xfrm_algo_aead *algo, int len,
 	base_algo->alg_key_len = algo->alg_key_len;
 	memcpy(base_algo->alg_key, algo->alg_key, algo->alg_key_len / 8);
 
-	__xfrm_algo_print(base_algo, XFRMA_ALG_AEAD, len, fp, prefix, 0,
-			  nokeys);
+	__xfrm_algo_print(base_algo, XFRMA_ALG_AEAD, len, fp, prefix, 0);
 
 	fprintf(fp, " %d", algo->alg_icv_len);
 
@@ -563,7 +557,7 @@ static void xfrm_aead_print(struct xfrm_algo_aead *algo, int len,
 }
 
 static void xfrm_auth_trunc_print(struct xfrm_algo_auth *algo, int len,
-				  FILE *fp, const char *prefix, bool nokeys)
+				  FILE *fp, const char *prefix)
 {
 	struct xfrm_algo *base_algo = alloca(sizeof(*base_algo) + algo->alg_key_len / 8);
 
@@ -571,8 +565,7 @@ static void xfrm_auth_trunc_print(struct xfrm_algo_auth *algo, int len,
 	base_algo->alg_key_len = algo->alg_key_len;
 	memcpy(base_algo->alg_key, algo->alg_key, algo->alg_key_len / 8);
 
-	__xfrm_algo_print(base_algo, XFRMA_ALG_AUTH_TRUNC, len, fp, prefix, 0,
-			  nokeys);
+	__xfrm_algo_print(base_algo, XFRMA_ALG_AUTH_TRUNC, len, fp, prefix, 0);
 
 	fprintf(fp, " %d", algo->alg_trunc_len);
 
@@ -649,10 +642,6 @@ static void xfrm_output_mark_print(struct rtattr *tb[], FILE *fp)
 	__u32 output_mark = rta_getattr_u32(tb[XFRMA_OUTPUT_MARK]);
 
 	fprintf(fp, "output-mark 0x%x", output_mark);
-	if (tb[XFRMA_SET_MARK_MASK]) {
-		__u32 mask = rta_getattr_u32(tb[XFRMA_SET_MARK_MASK]);
-		fprintf(fp, "/0x%x", mask);
-	}
 }
 
 int xfrm_parse_mark(struct xfrm_mark *mark, int *argcp, char ***argvp)
@@ -689,7 +678,7 @@ done:
 }
 
 void xfrm_xfrma_print(struct rtattr *tb[], __u16 family,
-		      FILE *fp, const char *prefix, bool nokeys)
+		      FILE *fp, const char *prefix)
 {
 	if (tb[XFRMA_MARK]) {
 		struct rtattr *rta = tb[XFRMA_MARK];
@@ -710,36 +699,36 @@ void xfrm_xfrma_print(struct rtattr *tb[], __u16 family,
 	if (tb[XFRMA_ALG_AUTH] && !tb[XFRMA_ALG_AUTH_TRUNC]) {
 		struct rtattr *rta = tb[XFRMA_ALG_AUTH];
 
-		xfrm_algo_print(RTA_DATA(rta), XFRMA_ALG_AUTH, RTA_PAYLOAD(rta),
-				fp, prefix, nokeys);
+		xfrm_algo_print(RTA_DATA(rta),
+				XFRMA_ALG_AUTH, RTA_PAYLOAD(rta), fp, prefix);
 	}
 
 	if (tb[XFRMA_ALG_AUTH_TRUNC]) {
 		struct rtattr *rta = tb[XFRMA_ALG_AUTH_TRUNC];
 
-		xfrm_auth_trunc_print(RTA_DATA(rta), RTA_PAYLOAD(rta), fp,
-				      prefix, nokeys);
+		xfrm_auth_trunc_print(RTA_DATA(rta),
+				      RTA_PAYLOAD(rta), fp, prefix);
 	}
 
 	if (tb[XFRMA_ALG_AEAD]) {
 		struct rtattr *rta = tb[XFRMA_ALG_AEAD];
 
-		xfrm_aead_print(RTA_DATA(rta), RTA_PAYLOAD(rta), fp, prefix,
-				nokeys);
+		xfrm_aead_print(RTA_DATA(rta),
+				RTA_PAYLOAD(rta), fp, prefix);
 	}
 
 	if (tb[XFRMA_ALG_CRYPT]) {
 		struct rtattr *rta = tb[XFRMA_ALG_CRYPT];
 
-		xfrm_algo_print(RTA_DATA(rta), XFRMA_ALG_CRYPT,
-				RTA_PAYLOAD(rta), fp, prefix, nokeys);
+		xfrm_algo_print(RTA_DATA(rta),
+				XFRMA_ALG_CRYPT, RTA_PAYLOAD(rta), fp, prefix);
 	}
 
 	if (tb[XFRMA_ALG_COMP]) {
 		struct rtattr *rta = tb[XFRMA_ALG_COMP];
 
-		xfrm_algo_print(RTA_DATA(rta), XFRMA_ALG_COMP, RTA_PAYLOAD(rta),
-				fp, prefix, nokeys);
+		xfrm_algo_print(RTA_DATA(rta),
+				XFRMA_ALG_COMP, RTA_PAYLOAD(rta), fp, prefix);
 	}
 
 	if (tb[XFRMA_ENCAP]) {
@@ -758,14 +747,11 @@ void xfrm_xfrma_print(struct rtattr *tb[], __u16 family,
 
 		fprintf(fp, "type ");
 		switch (e->encap_type) {
-		case UDP_ENCAP_ESPINUDP_NON_IKE:
+		case 1:
 			fprintf(fp, "espinudp-nonike ");
 			break;
-		case UDP_ENCAP_ESPINUDP:
+		case 2:
 			fprintf(fp, "espinudp ");
-			break;
-		case TCP_ENCAP_ESPINTCP:
-			fprintf(fp, "espintcp ");
 			break;
 		default:
 			fprintf(fp, "%u ", e->encap_type);
@@ -899,22 +885,6 @@ void xfrm_xfrma_print(struct rtattr *tb[], __u16 family,
 			(xuo->flags & XFRM_OFFLOAD_INBOUND) ? "in" : "out");
 		fprintf(fp, "%s", _SL_);
 	}
-	if (tb[XFRMA_IF_ID]) {
-		__u32 if_id = rta_getattr_u32(tb[XFRMA_IF_ID]);
-
-		if (prefix)
-			fputs(prefix, fp);
-		fprintf(fp, "if_id %#x", if_id);
-		fprintf(fp, "%s", _SL_);
-	}
-	if (tb[XFRMA_TFCPAD]) {
-		__u32 tfcpad = rta_getattr_u32(tb[XFRMA_TFCPAD]);
-
-		if (prefix)
-			fputs(prefix, fp);
-		fprintf(fp, "tfcpad %u", tfcpad);
-		fprintf(fp, "%s", _SL_);
-	}
 }
 
 static int xfrm_selector_iszero(struct xfrm_selector *s)
@@ -924,22 +894,9 @@ static int xfrm_selector_iszero(struct xfrm_selector *s)
 	return (memcmp(&s0, s, sizeof(s0)) == 0);
 }
 
-static void xfrm_sec_ctx_print(FILE *fp, struct rtattr *attr)
-{
-	struct xfrm_user_sec_ctx *sctx;
-
-	fprintf(fp, "\tsecurity context ");
-
-	if (RTA_PAYLOAD(attr) < sizeof(*sctx))
-		fprintf(fp, "(ERROR truncated)");
-
-	sctx = RTA_DATA(attr);
-	fprintf(fp, "%.*s %s", sctx->ctx_len, (char *)(sctx + 1), _SL_);
-}
-
 void xfrm_state_info_print(struct xfrm_usersa_info *xsinfo,
 			    struct rtattr *tb[], FILE *fp, const char *prefix,
-			    const char *title, bool nokeys)
+			    const char *title)
 {
 	char buf[STRBUF_SIZE] = {};
 	int force_spi = xfrm_xfrmproto_is_ipsec(xsinfo->id.proto);
@@ -978,9 +935,6 @@ void xfrm_state_info_print(struct xfrm_usersa_info *xsinfo,
 		XFRM_FLAG_PRINT(fp, extra_flags,
 				XFRM_SA_XFLAG_DONT_ENCAP_DSCP,
 				"dont-encap-dscp");
-		XFRM_FLAG_PRINT(fp, extra_flags,
-				XFRM_SA_XFLAG_OSEQ_MAY_WRAP,
-				"oseq-may-wrap");
 		if (extra_flags)
 			fprintf(fp, "%x", extra_flags);
 	}
@@ -988,7 +942,7 @@ void xfrm_state_info_print(struct xfrm_usersa_info *xsinfo,
 		fprintf(fp, " (0x%s)", strxf_mask8(xsinfo->flags));
 	fprintf(fp, "%s", _SL_);
 
-	xfrm_xfrma_print(tb, xsinfo->family, fp, buf, nokeys);
+	xfrm_xfrma_print(tb, xsinfo->family, fp, buf);
 
 	if (!xfrm_selector_iszero(&xsinfo->sel)) {
 		char sbuf[STRBUF_SIZE];
@@ -1004,8 +958,19 @@ void xfrm_state_info_print(struct xfrm_usersa_info *xsinfo,
 		xfrm_stats_print(&xsinfo->stats, fp, buf);
 	}
 
-	if (tb[XFRMA_SEC_CTX])
-		xfrm_sec_ctx_print(fp, tb[XFRMA_SEC_CTX]);
+	if (tb[XFRMA_SEC_CTX]) {
+		struct xfrm_user_sec_ctx *sctx;
+
+		fprintf(fp, "\tsecurity context ");
+
+		if (RTA_PAYLOAD(tb[XFRMA_SEC_CTX]) < sizeof(*sctx))
+			fprintf(fp, "(ERROR truncated)");
+
+		sctx = RTA_DATA(tb[XFRMA_SEC_CTX]);
+
+		fprintf(fp, "%s %s", (char *)(sctx + 1), _SL_);
+	}
+
 }
 
 void xfrm_policy_info_print(struct xfrm_userpolicy_info *xpinfo,
@@ -1016,8 +981,19 @@ void xfrm_policy_info_print(struct xfrm_userpolicy_info *xpinfo,
 
 	xfrm_selector_print(&xpinfo->sel, preferred_family, fp, title);
 
-	if (tb[XFRMA_SEC_CTX])
-		xfrm_sec_ctx_print(fp, tb[XFRMA_SEC_CTX]);
+	if (tb[XFRMA_SEC_CTX]) {
+		struct xfrm_user_sec_ctx *sctx;
+
+		fprintf(fp, "\tsecurity context ");
+
+		if (RTA_PAYLOAD(tb[XFRMA_SEC_CTX]) < sizeof(*sctx))
+			fprintf(fp, "(ERROR truncated)");
+
+		sctx = RTA_DATA(tb[XFRMA_SEC_CTX]);
+
+		fprintf(fp, "%s ", (char *)(sctx + 1));
+		fprintf(fp, "%s", _SL_);
+	}
 
 	if (prefix)
 		strlcat(buf, prefix, sizeof(buf));
@@ -1094,7 +1070,7 @@ void xfrm_policy_info_print(struct xfrm_userpolicy_info *xpinfo,
 	if (show_stats > 0)
 		xfrm_lifetime_print(&xpinfo->lft, &xpinfo->curlft, fp, buf);
 
-	xfrm_xfrma_print(tb, xpinfo->sel.family, fp, buf, false);
+	xfrm_xfrma_print(tb, xpinfo->sel.family, fp, buf);
 }
 
 int xfrm_id_parse(xfrm_address_t *saddr, struct xfrm_id *id, __u16 *family,
@@ -1218,11 +1194,9 @@ int xfrm_encap_type_parse(__u16 *type, int *argcp, char ***argvp)
 	char **argv = *argvp;
 
 	if (strcmp(*argv, "espinudp-nonike") == 0)
-		*type = UDP_ENCAP_ESPINUDP_NON_IKE;
+		*type = 1;
 	else if (strcmp(*argv, "espinudp") == 0)
-		*type = UDP_ENCAP_ESPINUDP;
-	else if (strcmp(*argv, "espintcp") == 0)
-		*type = TCP_ENCAP_ESPINTCP;
+		*type = 2;
 	else
 		invarg("ENCAP-TYPE value is invalid", *argv);
 
