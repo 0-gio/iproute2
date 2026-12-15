@@ -20,100 +20,70 @@ struct rtnl_handle
 	__u32			dump;
 	int			proto;
 	FILE		       *dump_fp;
-#define RTNL_HANDLE_F_LISTEN_ALL_NSID		0x01
-	int			flags;
 };
 
 extern int rcvbuf;
 
-int rtnl_open(struct rtnl_handle *rth, unsigned subscriptions)
+extern int rtnl_open(struct rtnl_handle *rth, unsigned subscriptions)
 	__attribute__((warn_unused_result));
 
-int rtnl_open_byproto(struct rtnl_handle *rth, unsigned subscriptions,
+extern int rtnl_open_byproto(struct rtnl_handle *rth, unsigned subscriptions,
 			     int protocol)
 	__attribute__((warn_unused_result));
 
-void rtnl_close(struct rtnl_handle *rth);
-int rtnl_wilddump_request(struct rtnl_handle *rth, int fam, int type)
+extern void rtnl_close(struct rtnl_handle *rth);
+extern int rtnl_wilddump_request(struct rtnl_handle *rth, int fam, int type)
 	__attribute__((warn_unused_result));
-int rtnl_wilddump_req_filter(struct rtnl_handle *rth, int fam, int type,
+extern int rtnl_wilddump_req_filter(struct rtnl_handle *rth, int fam, int type,
 				    __u32 filt_mask)
 	__attribute__((warn_unused_result));
-int rtnl_dump_request(struct rtnl_handle *rth, int type, void *req,
+extern int rtnl_dump_request(struct rtnl_handle *rth, int type, void *req,
 			     int len)
 	__attribute__((warn_unused_result));
-int rtnl_dump_request_n(struct rtnl_handle *rth, struct nlmsghdr *n)
-	__attribute__((warn_unused_result));
-
-struct rtnl_ctrl_data {
-	int	nsid;
-};
 
 typedef int (*rtnl_filter_t)(const struct sockaddr_nl *,
 			     struct nlmsghdr *n, void *);
-
-typedef int (*rtnl_listen_filter_t)(const struct sockaddr_nl *,
-				    struct rtnl_ctrl_data *,
-				    struct nlmsghdr *n, void *);
 
 struct rtnl_dump_filter_arg
 {
 	rtnl_filter_t filter;
 	void *arg1;
-	__u16 nc_flags;
 };
 
-int rtnl_dump_filter_l(struct rtnl_handle *rth,
+extern int rtnl_dump_filter_l(struct rtnl_handle *rth,
 			      const struct rtnl_dump_filter_arg *arg);
-int rtnl_dump_filter_nc(struct rtnl_handle *rth,
-			rtnl_filter_t filter,
-			void *arg, __u16 nc_flags);
-#define rtnl_dump_filter(rth, filter, arg) \
-	rtnl_dump_filter_nc(rth, filter, arg, 0)
-int rtnl_talk(struct rtnl_handle *rtnl, struct nlmsghdr *n,
-	      struct nlmsghdr *answer, size_t len)
+extern int rtnl_dump_filter(struct rtnl_handle *rth, rtnl_filter_t filter,
+			    void *arg);
+extern int rtnl_talk(struct rtnl_handle *rtnl, struct nlmsghdr *n,
+		     struct nlmsghdr *answer, size_t len)
 	__attribute__((warn_unused_result));
-int rtnl_send(struct rtnl_handle *rth, const void *buf, int)
+extern int rtnl_send(struct rtnl_handle *rth, const void *buf, int)
 	__attribute__((warn_unused_result));
-int rtnl_send_check(struct rtnl_handle *rth, const void *buf, int)
+extern int rtnl_send_check(struct rtnl_handle *rth, const void *buf, int)
 	__attribute__((warn_unused_result));
 
-int addattr(struct nlmsghdr *n, int maxlen, int type);
-int addattr8(struct nlmsghdr *n, int maxlen, int type, __u8 data);
-int addattr16(struct nlmsghdr *n, int maxlen, int type, __u16 data);
-int addattr32(struct nlmsghdr *n, int maxlen, int type, __u32 data);
-int addattr64(struct nlmsghdr *n, int maxlen, int type, __u64 data);
-int addattrstrz(struct nlmsghdr *n, int maxlen, int type, const char *data);
+extern int addattr(struct nlmsghdr *n, int maxlen, int type);
+extern int addattr8(struct nlmsghdr *n, int maxlen, int type, __u8 data);
+extern int addattr16(struct nlmsghdr *n, int maxlen, int type, __u16 data);
+extern int addattr32(struct nlmsghdr *n, int maxlen, int type, __u32 data);
+extern int addattr64(struct nlmsghdr *n, int maxlen, int type, __u64 data);
+extern int addattrstrz(struct nlmsghdr *n, int maxlen, int type, const char *data);
 
-int addattr_l(struct nlmsghdr *n, int maxlen, int type,
-	      const void *data, int alen);
-int addraw_l(struct nlmsghdr *n, int maxlen, const void *data, int len);
-struct rtattr *addattr_nest(struct nlmsghdr *n, int maxlen, int type);
-int addattr_nest_end(struct nlmsghdr *n, struct rtattr *nest);
-struct rtattr *addattr_nest_compat(struct nlmsghdr *n, int maxlen, int type,
-				   const void *data, int len);
-int addattr_nest_compat_end(struct nlmsghdr *n, struct rtattr *nest);
-int rta_addattr8(struct rtattr *rta, int maxlen, int type, __u8 data);
-int rta_addattr16(struct rtattr *rta, int maxlen, int type, __u16 data);
-int rta_addattr32(struct rtattr *rta, int maxlen, int type, __u32 data);
-int rta_addattr64(struct rtattr *rta, int maxlen, int type, __u64 data);
-int rta_addattr_l(struct rtattr *rta, int maxlen, int type,
-		  const void *data, int alen);
+extern int addattr_l(struct nlmsghdr *n, int maxlen, int type, const void *data, int alen);
+extern int addraw_l(struct nlmsghdr *n, int maxlen, const void *data, int len);
+extern struct rtattr *addattr_nest(struct nlmsghdr *n, int maxlen, int type);
+extern int addattr_nest_end(struct nlmsghdr *n, struct rtattr *nest);
+extern struct rtattr *addattr_nest_compat(struct nlmsghdr *n, int maxlen, int type, const void *data, int len);
+extern int addattr_nest_compat_end(struct nlmsghdr *n, struct rtattr *nest);
+extern int rta_addattr32(struct rtattr *rta, int maxlen, int type, __u32 data);
+extern int rta_addattr_l(struct rtattr *rta, int maxlen, int type, const void *data, int alen);
 
-int parse_rtattr(struct rtattr *tb[], int max, struct rtattr *rta, int len);
-int parse_rtattr_flags(struct rtattr *tb[], int max, struct rtattr *rta,
+extern int parse_rtattr(struct rtattr *tb[], int max, struct rtattr *rta, int len);
+extern int parse_rtattr_flags(struct rtattr *tb[], int max, struct rtattr *rta,
 			      int len, unsigned short flags);
-int parse_rtattr_byindex(struct rtattr *tb[], int max,
-			 struct rtattr *rta, int len);
-struct rtattr *parse_rtattr_one(int type, struct rtattr *rta, int len);
-int __parse_rtattr_nested_compat(struct rtattr *tb[], int max, struct rtattr *rta, int len);
-
-struct rtattr *rta_nest(struct rtattr *rta, int maxlen, int type);
-int rta_nest_end(struct rtattr *rta, struct rtattr *nest);
-
-#define RTA_TAIL(rta) \
-		((struct rtattr *) (((void *) (rta)) + \
-				    RTA_ALIGN((rta)->rta_len)))
+extern int parse_rtattr_byindex(struct rtattr *tb[], int max, struct rtattr *rta, int len);
+extern struct rtattr *parse_rtattr_one(int type, struct rtattr *rta, int len);
+extern int __parse_rtattr_nested_compat(struct rtattr *tb[], int max, struct rtattr *rta, int len);
 
 #define parse_rtattr_nested(tb, max, rta) \
 	(parse_rtattr((tb), (max), RTA_DATA(rta), RTA_PAYLOAD(rta)))
@@ -148,11 +118,10 @@ static inline const char *rta_getattr_str(const struct rtattr *rta)
 	return (const char *)RTA_DATA(rta);
 }
 
-int rtnl_listen_all_nsid(struct rtnl_handle *);
-int rtnl_listen(struct rtnl_handle *, rtnl_listen_filter_t handler,
-		void *jarg);
-int rtnl_from_file(FILE *, rtnl_listen_filter_t handler,
-		   void *jarg);
+extern int rtnl_listen(struct rtnl_handle *, rtnl_filter_t handler,
+		       void *jarg);
+extern int rtnl_from_file(FILE *, rtnl_filter_t handler,
+		       void *jarg);
 
 #define NLMSG_TAIL(nmsg) \
 	((struct rtattr *) (((void *) (nmsg)) + NLMSG_ALIGN((nmsg)->nlmsg_len)))
