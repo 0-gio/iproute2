@@ -9,6 +9,7 @@ endif
 all: bridge
 
 bridge: $(BROBJ) $(LIBNETLINK) 
+	$(QUIET_LINK)$(CC) $^ $(LDFLAGS) $(LDLIBS) -o $@
 
 install install-strip: all
 	$(INSTALL_S) -m 0755 bridge $(DESTDIR)$(SBINDIR)
