@@ -145,7 +145,6 @@ int tnl_prl_ioctl(int cmd, const char *name, void *p)
 	return tnl_gen_ioctl(cmd, name, p, -1);
 }
 
-#ifndef NO_IPV6
 int tnl_6rd_ioctl(int cmd, const char *name, void *p)
 {
 	return tnl_gen_ioctl(cmd, name, p, -1);
@@ -155,4 +154,3 @@ int tnl_ioctl_get_6rd(const char *name, void *p)
 {
 	return tnl_gen_ioctl(SIOCGET6RD, name, p, EINVAL);
 }
-#endif	// NO_IPV6
