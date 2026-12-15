@@ -29,8 +29,7 @@
 #include <getopt.h>
 
 #include <libnetlink.h>
-#include <linux/if.h>
-#include <linux/if_link.h>
+#include <linux/netdevice.h>
 
 #include <SNAPSHOT.h>
 
@@ -49,7 +48,7 @@ int npatterns;
 char info_source[128];
 int source_mismatch;
 
-#define MAXS (sizeof(struct rtnl_link_stats)/sizeof(__u32))
+#define MAXS (sizeof(struct net_device_stats)/sizeof(unsigned long))
 
 struct ifstat_ent
 {
@@ -58,7 +57,7 @@ struct ifstat_ent
 	int			ifindex;
 	unsigned long long	val[MAXS];
 	double			rate[MAXS];
-	__u32			ival[MAXS];
+	unsigned long		ival[MAXS];
 };
 
 struct ifstat_ent *kern_db;
@@ -78,7 +77,7 @@ static int match(const char *id)
 	return 0;
 }
 
-static int get_nlmsg(const struct sockaddr_nl *who,
+static int get_nlmsg(const struct sockaddr_nl *who, 
 		     struct nlmsghdr *m, void *arg)
 {
 	struct ifinfomsg *ifi = NLMSG_DATA(m);
@@ -187,7 +186,7 @@ void load_raw_table(FILE *fp)
 			*next++ = 0;
 			if (sscanf(p, "%llu", n->val+i) != 1)
 				abort();
-			n->ival[i] = (__u32)n->val[i];
+			n->ival[i] = (unsigned long)n->val[i];
 			p = next;
 			if (!(next = strchr(p, ' ')))
 				abort();
@@ -376,7 +375,8 @@ void print_one_if(FILE *fp, struct ifstat_ent *n, unsigned long long *vals)
 
 void dump_kern_db(FILE *fp)
 {
-	struct ifstat_ent *n;
+	struct ifstat_ent *n, *h;
+	h = hist_db;
 
 	print_head(fp);
 
@@ -442,11 +442,11 @@ void update_db(int interval)
 				int i;
 				for (i = 0; i < MAXS; i++) {
 					if ((long)(h1->ival[i] - n->ival[i]) < 0) {
-						memset(n->ival, 0, sizeof(n->ival));
+						memset(n->ival, 0, sizeof(n->ival)); 
 						break;
 					}
 				}
-				for (i = 0; i < MAXS; i++) {
+				for (i = 0; i < MAXS; i++) { 
 					double sample;
 					unsigned long incr = h1->ival[i] - n->ival[i];
 					n->val[i] += incr;
@@ -562,6 +562,8 @@ static void usage(void)
 "   -s, --noupdate	don;t update history\n"
 "   -t, --interval=SECS	report average over the last SECS\n"
 "   -V, --version	output version information\n"
+"   -z, --zeros		show entries with zero activity\n"
+"   -e, --errors	show errors\n"
 "   -z, --zeros		show entries with zero activity\n");
 
 	exit(-1);
@@ -577,6 +579,8 @@ static const struct option longopts[] = {
 	{ "noupdate", 0, 0, 's' },
 	{ "interval", 1, 0, 't' },
 	{ "version", 0, 0, 'V' },
+	{ "zeros", 0, 0, 'z' },
+	{ "errors", 0, 0, 'e' },
 	{ "zeros", 0, 0, 'z' },
 	{ 0 }
 };
@@ -659,10 +663,10 @@ int main(int argc, char *argv[])
 			perror("ifstat: listen");
 			exit(-1);
 		}
-		if (daemon(0, 0)) {
-			perror("ifstat: daemon");
-			exit(-1);
-		}
+		if (fork())
+			exit(0);
+		chdir("/");
+		close(0); close(1); close(2); setsid();
 		signal(SIGPIPE, SIG_IGN);
 		signal(SIGCHLD, sigchild);
 		server_loop(fd);
@@ -673,11 +677,9 @@ int main(int argc, char *argv[])
 	npatterns = argc;
 
 	if (getenv("IFSTAT_HISTORY"))
-		snprintf(hist_name, sizeof(hist_name),
-			 "%s", getenv("IFSTAT_HISTORY"));
+		snprintf(hist_name, sizeof(hist_name), getenv("IFSTAT_HISTORY"));
 	else
-		snprintf(hist_name, sizeof(hist_name),
-			 "%s/.ifstat.u%d", P_tmpdir, getuid());
+		sprintf(hist_name, "%s/.ifstat.u%d", P_tmpdir, getuid());
 
 	if (reset_history)
 		unlink(hist_name);
@@ -708,7 +710,7 @@ int main(int argc, char *argv[])
 		}
 		if (!ignore_history) {
 			FILE *tfp;
-			long uptime = -1;
+			long uptime;
 			if ((tfp = fopen("/proc/uptime", "r")) != NULL) {
 				if (fscanf(tfp, "%ld", &uptime) != 1)
 					uptime = -1;

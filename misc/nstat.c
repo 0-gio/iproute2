@@ -43,7 +43,7 @@ int npatterns;
 char info_source[128];
 int source_mismatch;
 
-static int generic_proc_open(const char *env, char *name)
+int generic_proc_open(char *env, char *name)
 {
 	char store[128];
 	char *p = getenv(env);
@@ -52,7 +52,7 @@ static int generic_proc_open(const char *env, char *name)
 		snprintf(store, sizeof(store)-1, "%s/%s", p, name);
 		p = store;
 	}
-	return open(p, O_RDONLY);
+	return open(store, O_RDONLY);
 }
 
 int net_netstat_open(void)
@@ -373,7 +373,7 @@ void server_loop(int fd)
 	struct pollfd p;
 	p.fd = fd;
 	p.events = p.revents = POLLIN;
-
+	
 	sprintf(info_source, "%d.%lu sampling_interval=%d time_const=%d",
 		getpid(), (unsigned long)random(), scan_interval/1000, time_constant/1000);
 
@@ -445,7 +445,7 @@ static void usage(void)
 
 int main(int argc, char *argv[])
 {
-	char *hist_name;
+	char hist_name[128];
 	struct sockaddr_un sun;
 	FILE *hist_fp = NULL;
 	int ch;
@@ -513,10 +513,10 @@ int main(int argc, char *argv[])
 			perror("nstat: listen");
 			exit(-1);
 		}
-		if (daemon(0, 0)) {
-			perror("nstat: daemon");
-			exit(-1);
-		}
+		if (fork())
+			exit(0);
+		chdir("/");
+		close(0); close(1); close(2); setsid();
 		signal(SIGPIPE, SIG_IGN);
 		signal(SIGCHLD, sigchild);
 		server_loop(fd);
@@ -526,10 +526,10 @@ int main(int argc, char *argv[])
 	patterns = argv;
 	npatterns = argc;
 
-	if ((hist_name = getenv("NSTAT_HISTORY")) == NULL) {
-		hist_name = malloc(128);
+	if (getenv("NSTAT_HISTORY"))
+		snprintf(hist_name, sizeof(hist_name), getenv("NSTAT_HISTORY"));
+	else
 		sprintf(hist_name, "/tmp/.nstat.u%d", getuid());
-	}
 
 	if (reset_history)
 		unlink(hist_name);
@@ -560,7 +560,7 @@ int main(int argc, char *argv[])
 		}
 		if (!ignore_history) {
 			FILE *tfp;
-			long uptime = -1;
+			long uptime;
 			if ((tfp = fopen("/proc/uptime", "r")) != NULL) {
 				if (fscanf(tfp, "%ld", &uptime) != 1)
 					uptime = -1;

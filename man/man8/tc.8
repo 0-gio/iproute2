@@ -34,27 +34,15 @@ priority filtertype
 .B flowid
 flow-id
 
-.B tc
-.RI "[ " FORMAT " ]"
-.B qdisc show [ dev 
+.B tc [-s | -d ] qdisc show [ dev 
 DEV 
 .B  ]
 .P
-.B tc 
-.RI "[ " FORMAT " ]"
-.B class show dev 
+.B tc [-s | -d ] class show dev 
 DEV 
 .P
 .B tc filter show dev 
 DEV 
-
-.ti -8
-.IR FORMAT " := {"
-\fB\-s\fR[\fItatistics\fR] |
-\fB\-d\fR[\fIetails\fR] |
-\fB\-r\fR[\fIaw\fR] |
-\fB\-p\fR[\fIretty\fR] |
-\fB\i\fR[\fIec\fR] }
 
 .SH DESCRIPTION
 .B Tc
@@ -214,7 +202,8 @@ qdiscs will use all three:
 tc filters
 If tc filters are attached to a class, they are consulted first 
 for relevant instructions. Filters can match on all fields of a packet header, 
-as well as on the firewall mark applied by ipchains or iptables. 
+as well as on the firewall mark applied by ipchains or iptables. See 
+.BR tc-filters (8).
 .TP
 Type of Service
 Some qdiscs have built in rules for classifying packets based on the TOS field.
@@ -253,7 +242,8 @@ qdiscs applies.
 .TP 
 FILTERS
 Filters have a three part ID, which is only needed when using a hashed
-filter hierarchy.
+filter hierarchy, for which see
+.BR tc-filters (8).
 .SH UNITS
 All parameters accept a floating point number, possibly followed by a unit.
 .P
@@ -338,37 +328,12 @@ link
 Only available for qdiscs and performs a replace where the node 
 must exist already.
 
-.SH FORMAT
-The show command has additional formatting options:
-
-.TP
-.BR "\-s" , " \-stats", " \-statistics"
-output more statistics about packet usage.
-
-.TP
-.BR "\-d", " \-details"
-output more detailed information about rates and cell sizes.
-
-.TP
-.BR "\-r", " \-raw"
-output raw hex values for handles.
-
-.TP
-.BR "\-p", " \-pretty"
-decode filter offset and mask values to equivalent filter commands based on TCP/IP.
-
-.TP
-.BR "\-iec"
-print rates in IEC units (ie. 1K = 1024).
-
 
 .SH HISTORY
 .B tc
 was written by Alexey N. Kuznetsov and added in Linux 2.2.
 .SH SEE ALSO
 .BR tc-cbq (8),
-.BR tc-choke (8),
-.BR tc-drr (8),
 .BR tc-htb (8),
 .BR tc-sfq (8),
 .BR tc-red (8),
@@ -376,8 +341,7 @@ was written by Alexey N. Kuznetsov and added in Linux 2.2.
 .BR tc-pfifo (8),
 .BR tc-bfifo (8),
 .BR tc-pfifo_fast (8),
-.br
-.RB "User documentation at " http://lartc.org/ ", but please direct bugreports and patches to: " <netdev@vger.kernel.org>
+.BR tc-filters (8)
 
 .SH AUTHOR
 Manpage maintained by bert hubert (ahu@ds9a.nl)
