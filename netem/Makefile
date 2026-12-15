@@ -2,7 +2,6 @@ DISTGEN = maketable normal pareto paretonormal
 DISTDATA = normal.dist pareto.dist paretonormal.dist experimental.dist
 
 HOSTCC ?= $(CC)
-CCOPTS  = $(CBUILD_CFLAGS)
 LDLIBS += -lm 
 
 all: $(DISTGEN) $(DISTDATA)
@@ -19,11 +18,9 @@ experimental.dist: maketable experimental.dat
 stats: stats.c
 	$(HOSTCC) $(CCOPTS) -I../include -o $@ $@.c -lm
 
-install: all
-	mkdir -p $(DESTDIR)$(LIBDIR)/tc
+romfs: all
 	for i in $(DISTDATA); \
-	do install -m 644 $$i $(DESTDIR)$(LIBDIR)/tc; \
-	done
+	do $(ROMFSINST) /bin/$$i; done
 
 clean:
 	rm -f $(DISTDATA) $(DISTGEN)
