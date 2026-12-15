@@ -10,7 +10,6 @@
  *		Fabio Checconi <fabio@gandalf.sssup.it>
  *
  */
-#include <syslog.h>
 #include <fcntl.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -36,25 +35,20 @@ static void explain_class(void)
 }
 
 static int qfq_parse_opt(struct qdisc_util *qu, int argc, char **argv,
-			 struct nlmsghdr *n)
+			 struct nlmsghdr *n, const char *dev)
 {
-	while (argc > 0) {
-		if (matches(*argv, "help") == 0) {
-			explain();
-			return -1;
-		} else {
+	if (argc > 0) {
+		if (matches(*argv, "help") != 0)
 			fprintf(stderr, "What is \"%s\"?\n", *argv);
-			explain();
-			return -1;
-		}
-		argc--; argv++;
+		explain();
+		return -1;
 	}
 
 	return 0;
 }
 
 static int qfq_parse_class_opt(struct qdisc_util *qu, int argc, char **argv,
-			       struct nlmsghdr *n)
+			       struct nlmsghdr *n, const char *dev)
 {
 	struct rtattr *tail;
 	__u32 tmp;
@@ -102,12 +96,12 @@ static int qfq_print_opt(struct qdisc_util *qu, FILE *f, struct rtattr *opt)
 
 	if (tb[TCA_QFQ_WEIGHT]) {
 		fprintf(f, "weight %u ",
-			*(__u32 *)RTA_DATA(tb[TCA_QFQ_WEIGHT]));
+			rta_getattr_u32(tb[TCA_QFQ_WEIGHT]));
 	}
 
 	if (tb[TCA_QFQ_LMAX]) {
 		fprintf(f, "maxpkt %u ",
-			*(__u32 *)RTA_DATA(tb[TCA_QFQ_LMAX]));
+			rta_getattr_u32(tb[TCA_QFQ_LMAX]));
 	}
 
 	return 0;
