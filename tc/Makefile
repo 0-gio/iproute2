@@ -111,10 +111,10 @@ clean:
 q_atm.so: q_atm.c
 	$(CC) $(CFLAGS) $(LDFLAGS) -shared -fpic -o q_atm.so q_atm.c -latm
 
-%.yacc.c %.yacc.h: %.y
+%.yacc.c: %.y
 	$(YACC) $(YACCFLAGS) -o $@ $<
 
-%.lex.c: %.l %.yacc.h
+%.lex.c: %.l
 	$(LEX) $(LEXFLAGS) -o$@ $<
 
 ifneq ($(SHARED_LIBS),y)
