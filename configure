@@ -377,50 +377,6 @@ EOF
 	rm -f $TMPDIR/llqtest.c $TMPDIR/llqtest
 }
 
-check_nss()
-{
-    cat >$TMPDIR/nsstest.c <<EOF
-#include <linux/pkt_sched.h>
-int main(void) {
-#if defined(TCA_NSSFIFO_MAX)
-    return 0;
-#else
-    #error no kernel support for nss
-#endif
-}
-EOF
-	if $CC -I$INCLUDE -o $TMPDIR/nsstest $TMPDIR/nsstest.c
-	then
-		echo "QCA_NSS:=y" >>$CONFIG
-		echo "yes"
-	else
-		echo "no"
-	fi
-	rm -f $TMPDIR/nsstest.c $TMPDIR/nsstest
-}
-
-check_ppe()
-{
-    cat >$TMPDIR/ppetest.c <<EOF
-#include <linux/pkt_sched.h>
-int main(void) {
-#if defined(TCA_PPEFIFO_MAX)
-    return 0;
-#else
-    #error no kernel support for ppe
-#endif
-}
-EOF
-	if $CC -I$INCLUDE -o $TMPDIR/ppetest $TMPDIR/ppetest.c
-	then
-		echo "QCA_PPE:=y" >>$CONFIG
-		echo "yes"
-	else
-		echo "no"
-	fi
-	rm -f $TMPDIR/ppetest.c $TMPDIR/ppetest
-}
-
 echo "# Generated config based on" $INCLUDE >$CONFIG
 quiet_config >> $CONFIG
 
@@ -445,12 +401,6 @@ fi
 
 echo -n " AVM_LLQ   "
 check_llq
-
-echo -n " QCA_NSS   "
-check_nss
-
-echo -n " QCA_PPE   "
-check_ppe
 
 echo
 if ! grep -q TC_CONFIG_NO_XT $CONFIG; then
