@@ -25,7 +25,6 @@
 #include "ip_common.h"
 
 static void usage(void) __attribute__((noreturn));
-int prefix_banner;
 
 static void usage(void)
 {
@@ -42,28 +41,16 @@ int accept_msg(const struct sockaddr_nl *who,
 		print_timestamp(fp);
 
 	if (n->nlmsg_type == RTM_NEWROUTE || n->nlmsg_type == RTM_DELROUTE) {
-		if (prefix_banner)
-			fprintf(fp, "[ROUTE]");
 		print_route(who, n, arg);
 		return 0;
 	}
 	if (n->nlmsg_type == RTM_NEWLINK || n->nlmsg_type == RTM_DELLINK) {
 		ll_remember_index(who, n, NULL);
-		if (prefix_banner)
-			fprintf(fp, "[LINK]");
 		print_linkinfo(who, n, arg);
 		return 0;
 	}
 	if (n->nlmsg_type == RTM_NEWADDR || n->nlmsg_type == RTM_DELADDR) {
-		if (prefix_banner)
-			fprintf(fp, "[ADDR]");
 		print_addrinfo(who, n, arg);
-		return 0;
-	}
-	if (n->nlmsg_type == RTM_NEWADDRLABEL || n->nlmsg_type == RTM_DELADDRLABEL) {
-		if (prefix_banner)
-			fprintf(fp, "[ADDRLABEL]");
-		print_addrlabel(who, n, arg);
 		return 0;
 	}
 	if (n->nlmsg_type == RTM_NEWNEIGH || n->nlmsg_type == RTM_DELNEIGH) {
@@ -74,21 +61,11 @@ int accept_msg(const struct sockaddr_nl *who,
 				return 0;
 		}
 
-		if (prefix_banner)
-			fprintf(fp, "[NEIGH]");
 		print_neigh(who, n, arg);
 		return 0;
 	}
 	if (n->nlmsg_type == RTM_NEWPREFIX) {
-		if (prefix_banner)
-			fprintf(fp, "[PREFIX]");
 		print_prefix(who, n, arg);
-		return 0;
-	}
-	if (n->nlmsg_type == RTM_NEWRULE || n->nlmsg_type == RTM_DELRULE) {
-		if (prefix_banner)
-			fprintf(fp, "[RULE]");
-		print_rule(who, n, arg);
 		return 0;
 	}
 	if (n->nlmsg_type == 15) {
@@ -151,7 +128,6 @@ int do_ipmonitor(int argc, char **argv)
 			groups = 0;
 		} else if (strcmp(*argv, "all") == 0) {
 			groups = ~RTMGRP_TC;
-			prefix_banner=1;
 		} else if (matches(*argv, "help") == 0) {
 			usage();
 		} else {
@@ -162,25 +138,25 @@ int do_ipmonitor(int argc, char **argv)
 	}
 
 	if (llink)
-		groups |= nl_mgrp(RTNLGRP_LINK);
+		groups |= RTMGRP_LINK;
 	if (laddr) {
 		if (!preferred_family || preferred_family == AF_INET)
-			groups |= nl_mgrp(RTNLGRP_IPV4_IFADDR);
+			groups |= RTMGRP_IPV4_IFADDR;
 		if (!preferred_family || preferred_family == AF_INET6)
-			groups |= nl_mgrp(RTNLGRP_IPV6_IFADDR);
+			groups |= RTMGRP_IPV6_IFADDR;
 	}
 	if (lroute) {
 		if (!preferred_family || preferred_family == AF_INET)
-			groups |= nl_mgrp(RTNLGRP_IPV4_ROUTE);
+			groups |= RTMGRP_IPV4_ROUTE;
 		if (!preferred_family || preferred_family == AF_INET6)
-			groups |= nl_mgrp(RTNLGRP_IPV6_ROUTE);
+			groups |= RTMGRP_IPV6_ROUTE;
 	}
 	if (lprefix) {
 		if (!preferred_family || preferred_family == AF_INET6)
-			groups |= nl_mgrp(RTNLGRP_IPV6_PREFIX);
+			groups |= RTMGRP_IPV6_PREFIX;
 	}
 	if (lneigh) {
-		groups |= nl_mgrp(RTNLGRP_NEIGH);
+		groups |= RTMGRP_NEIGH;
 	}
 	if (file) {
 		FILE *fp;

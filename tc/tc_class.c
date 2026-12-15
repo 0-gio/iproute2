@@ -29,7 +29,7 @@ static void usage(void);
 
 static void usage(void)
 {
-	fprintf(stderr, "Usage: tc class [ add | del | change | replace | show ] dev STRING\n");
+	fprintf(stderr, "Usage: tc class [ add | del | change | get ] dev STRING\n");
 	fprintf(stderr, "       [ classid CLASSID ] [ root | parent CLASSID ]\n");
 	fprintf(stderr, "       [ [ QDISC_KIND ] [ help | OPTIONS ] ]\n");
 	fprintf(stderr, "\n");
@@ -146,9 +146,8 @@ int tc_class_modify(int cmd, unsigned flags, int argc, char **argv)
 
 int filter_ifindex;
 __u32 filter_qdisc;
-__u32 filter_classid;
 
-int print_class(const struct sockaddr_nl *who,
+static int print_class(const struct sockaddr_nl *who, 
 		       struct nlmsghdr *n, void *arg)
 {
 	FILE *fp = (FILE*)arg;
@@ -168,9 +167,6 @@ int print_class(const struct sockaddr_nl *who,
 		return -1;
 	}
 	if (filter_qdisc && TC_H_MAJ(t->tcm_handle^filter_qdisc))
-		return 0;
-
-	if (filter_classid && t->tcm_handle != filter_classid)
 		return 0;
 
 	memset(tb, 0, sizeof(tb));
@@ -217,7 +213,7 @@ int print_class(const struct sockaddr_nl *who,
 	fprintf(fp, "\n");
 	if (show_stats) {
 		struct rtattr *xstats = NULL;
-
+		
 		if (tb[TCA_STATS] || tb[TCA_STATS2]) {
 			print_tcstats_attr(fp, tb, " ", &xstats);
 			fprintf(fp, "\n");
@@ -253,12 +249,6 @@ int tc_class_list(int argc, char **argv)
 				duparg("qdisc", *argv);
 			if (get_qdisc_handle(&filter_qdisc, *argv))
 				invarg(*argv, "invalid qdisc ID");
-		} else if (strcmp(*argv, "classid") == 0) {
-			NEXT_ARG();
-			if (filter_classid)
-				duparg("classid", *argv);
-			if (get_tc_classid(&filter_classid, *argv))
-				invarg(*argv, "invalid class ID");
 		} else if (strcmp(*argv, "root") == 0) {
 			if (t.tcm_parent) {
 				fprintf(stderr, "Error: \"root\" is duplicate parent ID\n");
@@ -325,10 +315,8 @@ int do_class(int argc, char **argv)
 	if (matches(*argv, "list") == 0 || matches(*argv, "show") == 0
 	    || matches(*argv, "lst") == 0)
 		return tc_class_list(argc-1, argv+1);
-	if (matches(*argv, "help") == 0) {
+	if (matches(*argv, "help") == 0)
 		usage();
-		return 0;
-	}
 	fprintf(stderr, "Command \"%s\" is unknown, try \"tc class help\".\n", *argv);
 	return -1;
 }
