@@ -73,7 +73,9 @@ explain1(char *arg)
 static int
 hfsc_parse_opt(struct qdisc_util *qu, int argc, char **argv, struct nlmsghdr *n)
 {
-	struct tc_hfsc_qopt qopt = {};
+	struct tc_hfsc_qopt qopt;
+
+	memset(&qopt, 0, sizeof(qopt));
 
 	while (argc > 0) {
 		if (matches(*argv, "default") == 0) {
@@ -142,11 +144,16 @@ hfsc_print_xstats(struct qdisc_util *qu, FILE *f, struct rtattr *xstats)
 
 static int
 hfsc_parse_class_opt(struct qdisc_util *qu, int argc, char **argv,
-		     struct nlmsghdr *n)
+                     struct nlmsghdr *n)
 {
-	struct tc_service_curve rsc = {}, fsc = {}, usc = {};
-	int rsc_ok = 0, fsc_ok = 0, usc_ok = 0;
+	struct tc_service_curve rsc, fsc, usc;
+	int rsc_ok, fsc_ok, usc_ok;
 	struct rtattr *tail;
+
+	memset(&rsc, 0, sizeof(rsc));
+	memset(&fsc, 0, sizeof(fsc));
+	memset(&usc, 0, sizeof(usc));
+	rsc_ok = fsc_ok = usc_ok = 0;
 
 	while (argc > 0) {
 		if (matches(*argv, "rt") == 0) {
@@ -196,7 +203,8 @@ hfsc_parse_class_opt(struct qdisc_util *qu, int argc, char **argv,
 		return -1;
 	}
 	if (usc_ok && !fsc_ok) {
-		fprintf(stderr, "HFSC: Upper-limit Service Curve without Link-Share Service Curve\n");
+		fprintf(stderr, "HFSC: Upper-limit Service Curve without "
+		                "Link-Share Service Curve\n");
 		explain_class();
 		return -1;
 	}
