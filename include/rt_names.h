@@ -1,4 +1,3 @@
-/* SPDX-License-Identifier: GPL-2.0 */
 #ifndef RT_NAMES_H_
 #define RT_NAMES_H_ 1
 
@@ -32,7 +31,5 @@ int ll_proto_a2n(unsigned short *id, const char *buf);
 
 const char *nl_proto_n2a(int id, char *buf, int len);
 int nl_proto_a2n(__u32 *id, const char *arg);
-
-extern int numeric;
 
 #endif
