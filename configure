@@ -4,6 +4,10 @@
 
 SHAREDLIBS=$(pwd)/../../sharedlibs
 KERNELINC="$FRITZ_BOX_CPPFLAGS"
+# compat include path
+if [ -d $SHAREDLIBS/sys-include ]; then
+  KERNELINC="$KERNELINC -I$SHAREDLIBS/sys-include"
+fi
 
 # Use race-free PID for the temporary file(s)
 if [ -d "$TMPDIR" ]; then
@@ -13,6 +17,14 @@ else
 fi
 
 echo "# Makfile based on" $KERNELINC > config.mk
+
+if [ $HOSTNAME = "lara" ]; then
+  echo "# HOSTNAME is lara, therefore" >> config.mk
+  echo "IP=ip" >> config.mk
+else
+  echo "# HOSTNAME is not lara, therefore" >> config.mk
+  echo "IP=" >> config.mk
+fi
 
 cat > $CCTEMP.c <<EOF
 #include <sys/socket.h>
@@ -60,3 +72,6 @@ else
     echo "AVM_LLQ=no" >> config.mk
 fi
 rm -f $CCTEMP $CCTEMP.c
+
+# Copy Makefile over
+cp Makefile.in Makefile
