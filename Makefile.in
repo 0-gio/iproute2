@@ -20,7 +20,7 @@ SUBDIRS=lib $(IP) tc $(BRIDGE)
 all: config.mk
 	$(MAKE) -f Makefile.iproute \
 			CC=$(TARGET)-gcc \
-			KERNEL_INCLUDE=$(SHAREDLIBS)/sys-include \
+			KERNEL_INCLUDE=$(GU_KERNEL_FILE)/include \
 			XTRACFLAGS="$(PROJECTCFLAGS)" \
 			SUBDIRS="$(SUBDIRS)" \
 			all
@@ -29,15 +29,16 @@ install: all $(IP) $(BRIDGE)
 	$(INSTALL) tc/tc $(TARGETFS)/sbin/tc
 	$(TARGET)-strip -x $(TARGETFS)/sbin/tc
 
-ip:
+ip: | all
 	$(INSTALL) ip/ip $(TARGETFS)/sbin/ip
 	$(TARGET)-strip -x $(TARGETFS)/sbin/ip
 
-bridge:
+bridge: | all
 	$(INSTALL) bridge/bridge $(TARGETFS)/sbin/bridge
 	$(TARGET)-strip -x $(TARGETFS)/sbin/bridge
 
 real-clean: clean
+maintainer-clean: clean
 
 clean:
-	$(MAKE) -f Makefile.iproute clean
+	$(MAKE) -f Makefile.iproute SUBDIRS="$(SUBDIRS)" clean
