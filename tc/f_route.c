@@ -22,7 +22,6 @@
 
 #include "utils.h"
 #include "rt_names.h"
-#include "tc_common.h"
 #include "tc_util.h"
 
 static void explain(void)
@@ -55,7 +54,7 @@ static int route_parse_opt(struct filter_util *qu, char *handle, int argc, char 
 	if (argc == 0)
 		return 0;
 
-	tail = NLMSG_TAIL(n);
+	tail = (struct rtattr*)(((void*)n)+NLMSG_ALIGN(n->nlmsg_len));
 	addattr_l(n, 4096, TCA_OPTIONS, NULL, 0);
 
 	while (argc > 0) {
@@ -82,7 +81,6 @@ static int route_parse_opt(struct filter_util *qu, char *handle, int argc, char 
 		} else if (matches(*argv, "fromif") == 0) {
 			__u32 id;
 			NEXT_ARG();
-			ll_init_map(&rth);
 			if ((id=ll_name_to_index(*argv)) <= 0) {
 				fprintf(stderr, "Illegal \"fromif\"\n");
 				return -1;
@@ -122,7 +120,7 @@ static int route_parse_opt(struct filter_util *qu, char *handle, int argc, char 
 		}
 		argc--; argv++;
 	}
-	tail->rta_len = (void *) NLMSG_TAIL(n) - (void *) tail;
+	tail->rta_len = (((void*)n)+n->nlmsg_len) - (void*)tail;
 	if (order) {
 		fh &= ~0x7F00;
 		fh |= (order<<8)&0x7F00;
@@ -140,7 +138,9 @@ static int route_print_opt(struct filter_util *qu, FILE *f, struct rtattr *opt, 
 	if (opt == NULL)
 		return 0;
 
-	parse_rtattr_nested(tb, TCA_ROUTE4_MAX, opt);
+	memset(tb, 0, sizeof(tb));
+	if (opt)
+		parse_rtattr(tb, TCA_ROUTE4_MAX, RTA_DATA(opt), RTA_PAYLOAD(opt));
 
 	if (handle)
 		fprintf(f, "fh 0x%08x ", handle);
@@ -156,14 +156,15 @@ static int route_print_opt(struct filter_util *qu, FILE *f, struct rtattr *opt, 
 	if (tb[TCA_ROUTE4_FROM])
 		fprintf(f, "from %s ", rtnl_rtrealm_n2a(*(__u32*)RTA_DATA(tb[TCA_ROUTE4_FROM]), b1, sizeof(b1)));
 	if (tb[TCA_ROUTE4_IIF])
-		fprintf(f, "fromif %s", ll_index_to_name(*(int*)RTA_DATA(tb[TCA_ROUTE4_IIF])));
+		fprintf(f, "fromif %s", ll_index_to_name(*(int*)RTA_DATA(tb[TCA_ROUTE4_FROM])));
 	if (tb[TCA_ROUTE4_POLICE])
 		tc_print_police(f, tb[TCA_ROUTE4_POLICE]);
 	return 0;
 }
 
-struct filter_util route_filter_util = {
-	.id = "route",
-	.parse_fopt = route_parse_opt,
-	.print_fopt = route_print_opt,
+struct filter_util route_util = {
+	NULL,
+	"route",
+	route_parse_opt,
+	route_print_opt,
 };

@@ -17,7 +17,6 @@
 #include <fcntl.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
-#include <net/if.h>
 #include <string.h>
 
 #include "libnetlink.h"
@@ -26,7 +25,7 @@
 struct idxmap
 {
 	struct idxmap * next;
-	unsigned	index;
+	int		index;
 	int		type;
 	int		alen;
 	unsigned	flags;
@@ -36,8 +35,7 @@ struct idxmap
 
 static struct idxmap *idxmap[16];
 
-int ll_remember_index(const struct sockaddr_nl *who, 
-		      struct nlmsghdr *n, void *arg)
+int ll_remember_index(struct sockaddr_nl *who, struct nlmsghdr *n, void *arg)
 {
 	int h;
 	struct ifinfomsg *ifi = NLMSG_DATA(n);
@@ -87,7 +85,7 @@ int ll_remember_index(const struct sockaddr_nl *who,
 	return 0;
 }
 
-const char *ll_idx_n2a(unsigned idx, char *buf)
+const char *ll_idx_n2a(int idx, char *buf)
 {
 	struct idxmap *im;
 
@@ -101,14 +99,14 @@ const char *ll_idx_n2a(unsigned idx, char *buf)
 }
 
 
-const char *ll_index_to_name(unsigned idx)
+const char *ll_index_to_name(int idx)
 {
 	static char nbuf[16];
 
 	return ll_idx_n2a(idx, nbuf);
 }
 
-int ll_index_to_type(unsigned idx)
+int ll_index_to_type(int idx)
 {
 	struct idxmap *im;
 
@@ -120,7 +118,7 @@ int ll_index_to_type(unsigned idx)
 	return -1;
 }
 
-unsigned ll_index_to_flags(unsigned idx)
+unsigned ll_index_to_flags(int idx)
 {
 	struct idxmap *im;
 
@@ -133,7 +131,7 @@ unsigned ll_index_to_flags(unsigned idx)
 	return 0;
 }
 
-unsigned ll_name_to_index(const char *name)
+int ll_name_to_index(char *name)
 {
 	static char ncache[16];
 	static int icache;
@@ -153,8 +151,7 @@ unsigned ll_name_to_index(const char *name)
 			}
 		}
 	}
-
-	return if_nametoindex(name);
+	return 0;
 }
 
 int ll_init_map(struct rtnl_handle *rth)

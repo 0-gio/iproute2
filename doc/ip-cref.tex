@@ -1635,7 +1635,6 @@ along this path.
 \item \verb|src-nat| --- the source address requires translation.
 
 \item \verb|masq| --- the source address requires masquerading.
-This feature disappeared in linux-2.4.
 
 \item \verb|notify| --- ({\em not implemented}) change/deletion
 of this route will trigger RTNETLINK notification.
@@ -2078,10 +2077,9 @@ any realm.
 
 --- The base of the IP address block to translate (for source addresses).
 The \verb|ADDRESS| may be either the start of the block of NAT addresses
-(selected by NAT routes) or in linux-2.2 a local host address (or even zero).
-In the last case the router does not translate the packets,
-but masquerades them to this address; this feature disappered in 2.4.
-More about NAT is in Appendix~\ref{ROUTE-NAT},
+(selected by NAT routes) or a local host address (or even zero).
+In the last case the router does not translate the packets, but masquerades them
+to this address. More about NAT is in Appendix~\ref{ROUTE-NAT},
 p.\pageref{ROUTE-NAT}.
 
 \end{itemize}
@@ -2813,7 +2811,7 @@ active FTP clients happy, your choice is not route NAT but masquerading,
 port forwarding, NAPT etc. 
 \begin{NB}
 By the way, you may also want to look at
-http://www.suse.com/\~mha/HyperNews/get/linux-ip-nat.html
+http://www.csn.tu-chemnitz.de/HyperNews/get/linux-ip-nat.html
 \end{NB}
 
 
@@ -2862,13 +2860,11 @@ is some NAT address, declared by {\tt ip route add nat}.
 If it is just a random address the router will not map to it.
 \begin{NB}
 The exception is when the address is a local address of this
-router (or 0.0.0.0) and masquerading is configured in the linux-2.2
-kernel. In this case the router will masquerade the packets as this address.
+router (or 0.0.0.0) and masquerading is configured in the kernel.
+In this case the router will masquerade the packets as this address.
 If 0.0.0.0 is selected, the result is equivalent to one
 obtained with firewalling rules. Otherwise, you have the way
 to order Linux to masquerade to this fixed address.
-NAT mechanism used in linux-2.4 is more flexible than
-masquerading, so that this feature has lost meaning and disabled.
 \end{NB}
 
 If the network has non-trivial internal structure, it is

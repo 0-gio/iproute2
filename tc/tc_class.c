@@ -25,7 +25,7 @@
 #include "tc_util.h"
 #include "tc_common.h"
 
-static void usage(void);
+static void usage(void) __attribute__((noreturn));
 
 static void usage(void)
 {
@@ -37,11 +37,12 @@ static void usage(void)
 	fprintf(stderr, "Where:\n");
 	fprintf(stderr, "QDISC_KIND := { prio | cbq | etc. }\n");
 	fprintf(stderr, "OPTIONS := ... try tc class add <desired QDISC_KIND> help\n");
-	return;
+	exit(-1);
 }
 
 int tc_class_modify(int cmd, unsigned flags, int argc, char **argv)
 {
+	struct rtnl_handle rth;
 	struct {
 		struct nlmsghdr 	n;
 		struct tcmsg 		t;
@@ -54,8 +55,8 @@ int tc_class_modify(int cmd, unsigned flags, int argc, char **argv)
 
 	memset(&req, 0, sizeof(req));
 	memset(&est, 0, sizeof(est));
-	memset(d, 0, sizeof(d));
-	memset(k, 0, sizeof(k));
+	d[0] = 0;
+	k[0] = 0;
 
 	req.n.nlmsg_len = NLMSG_LENGTH(sizeof(struct tcmsg));
 	req.n.nlmsg_flags = NLM_F_REQUEST|flags;
@@ -67,7 +68,7 @@ int tc_class_modify(int cmd, unsigned flags, int argc, char **argv)
 			NEXT_ARG();
 			if (d[0])
 				duparg("dev", *argv);
-			strncpy(d, *argv, sizeof(d)-1);
+			strcpy(d, *argv);
 		} else if (strcmp(*argv, "classid") == 0) {
 			__u32 handle;
 			NEXT_ARG();
@@ -79,7 +80,7 @@ int tc_class_modify(int cmd, unsigned flags, int argc, char **argv)
 		} else if (strcmp(*argv, "root") == 0) {
 			if (req.t.tcm_parent) {
 				fprintf(stderr, "Error: \"root\" is duplicate parent ID.\n");
-				return -1;
+				exit(-1);
 			}
 			req.t.tcm_parent = TC_H_ROOT;
 		} else if (strcmp(*argv, "parent") == 0) {
@@ -96,7 +97,7 @@ int tc_class_modify(int cmd, unsigned flags, int argc, char **argv)
 		} else if (matches(*argv, "help") == 0) {
 			usage();
 		} else {
-			strncpy(k, *argv, sizeof(k)-1);
+			strcpy(k, *argv);
 
 			q = get_qdisc_kind(k);
 			argc--; argv++;
@@ -113,17 +114,22 @@ int tc_class_modify(int cmd, unsigned flags, int argc, char **argv)
 	if (q) {
 		if (q->parse_copt == NULL) {
 			fprintf(stderr, "Error: Qdisc \"%s\" is classless.\n", k);
-			return 1;
+			exit(1);
 		}
 		if (q->parse_copt(q, argc, argv, &req.n))
-			return 1;
+			exit(1);
 	} else {
 		if (argc) {
 			if (matches(*argv, "help") == 0)
 				usage();
 			fprintf(stderr, "Garbage instead of arguments \"%s ...\". Try \"tc class help\".", *argv);
-			return -1;
+			exit(-1);
 		}
+	}
+
+	if (rtnl_open(&rth, 0) < 0) {
+		fprintf(stderr, "Cannot open rtnetlink\n");
+		exit(1);
 	}
 
 	if (d[0])  {
@@ -131,21 +137,45 @@ int tc_class_modify(int cmd, unsigned flags, int argc, char **argv)
 
 		if ((req.t.tcm_ifindex = ll_name_to_index(d)) == 0) {
 			fprintf(stderr, "Cannot find device \"%s\"\n", d);
-			return 1;
+			exit(1);
 		}
 	}
 
 	if (rtnl_talk(&rth, &req.n, 0, 0, NULL, NULL, NULL) < 0)
-		return 2;
+		exit(2);
 
 	return 0;
+}
+
+void print_class_tcstats(FILE *fp, struct tc_stats *st)
+{
+	SPRINT_BUF(b1);
+
+	fprintf(fp, " Sent %llu bytes %u pkts (dropped %u, overlimits %u) ",
+		(unsigned long long)st->bytes, st->packets, st->drops, st->overlimits);
+	if (st->bps || st->pps || st->qlen || st->backlog) {
+		fprintf(fp, "\n ");
+		if (st->bps || st->pps) {
+			fprintf(fp, "rate ");
+			if (st->bps)
+				fprintf(fp, "%s ", sprint_rate(st->bps, b1));
+			if (st->pps)
+				fprintf(fp, "%upps ", st->pps);
+		}
+		if (st->qlen || st->backlog) {
+			fprintf(fp, "backlog ");
+			if (st->backlog)
+				fprintf(fp, "%s ", sprint_size(st->backlog, b1));
+			if (st->qlen)
+				fprintf(fp, "%up ", st->qlen);
+		}
+	}
 }
 
 int filter_ifindex;
 __u32 filter_qdisc;
 
-static int print_class(const struct sockaddr_nl *who, 
-		       struct nlmsghdr *n, void *arg)
+int print_class(struct sockaddr_nl *who, struct nlmsghdr *n, void *arg)
 {
 	FILE *fp = (FILE*)arg;
 	struct tcmsg *t = NLMSG_DATA(n);
@@ -170,7 +200,7 @@ static int print_class(const struct sockaddr_nl *who,
 	parse_rtattr(tb, TCA_MAX, TCA_RTA(t), len);
 
 	if (tb[TCA_KIND] == NULL) {
-		fprintf(stderr, "print_class: NULL kind\n");
+		fprintf(stderr, "NULL kind\n");
 		return -1;
 	}
 
@@ -200,23 +230,24 @@ static int print_class(const struct sockaddr_nl *who,
 	}
 	if (t->tcm_info)
 		fprintf(fp, "leaf %x: ", t->tcm_info>>16);
-	q = get_qdisc_kind(RTA_DATA(tb[TCA_KIND]));
-	if (tb[TCA_OPTIONS]) {
-		if (q && q->print_copt)
-			q->print_copt(q, fp, tb[TCA_OPTIONS]);
-		else
-			fprintf(fp, "[cannot parse class parameters]");
-	}
+	if ((q = get_qdisc_kind(RTA_DATA(tb[TCA_KIND]))) != NULL)
+		q->print_copt(q, fp, tb[TCA_OPTIONS]);
+	else
+		fprintf(fp, "[UNKNOWN]");
 	fprintf(fp, "\n");
 	if (show_stats) {
-		struct rtattr *xstats = NULL;
-		
-		if (tb[TCA_STATS] || tb[TCA_STATS2]) {
-			print_tcstats_attr(fp, tb, " ", &xstats);
-			fprintf(fp, "\n");
+		if (tb[TCA_STATS]) {
+			if (RTA_PAYLOAD(tb[TCA_STATS]) < sizeof(struct tc_stats))
+				fprintf(fp, "statistics truncated");
+			else {
+				struct tc_stats st;
+				memcpy(&st, RTA_DATA(tb[TCA_STATS]), sizeof(st));
+				print_class_tcstats(fp, &st);
+				fprintf(fp, "\n");
+			}
 		}
-		if (q && (xstats || tb[TCA_XSTATS]) && q->print_xstats) {
-			q->print_xstats(q, fp, xstats ? : tb[TCA_XSTATS]);
+		if (q && tb[TCA_XSTATS]) {
+			q->print_xstats(q, fp, tb[TCA_XSTATS]);
 			fprintf(fp, "\n");
 		}
 	}
@@ -228,18 +259,19 @@ static int print_class(const struct sockaddr_nl *who,
 int tc_class_list(int argc, char **argv)
 {
 	struct tcmsg t;
+	struct rtnl_handle rth;
 	char d[16];
 
 	memset(&t, 0, sizeof(t));
 	t.tcm_family = AF_UNSPEC;
-	memset(d, 0, sizeof(d));
+	d[0] = 0;
 
 	while (argc > 0) {
 		if (strcmp(*argv, "dev") == 0) {
 			NEXT_ARG();
 			if (d[0])
 				duparg("dev", *argv);
-			strncpy(d, *argv, sizeof(d)-1);
+			strcpy(d, *argv);
 		} else if (strcmp(*argv, "qdisc") == 0) {
 			NEXT_ARG();
 			if (filter_qdisc)
@@ -249,7 +281,7 @@ int tc_class_list(int argc, char **argv)
 		} else if (strcmp(*argv, "root") == 0) {
 			if (t.tcm_parent) {
 				fprintf(stderr, "Error: \"root\" is duplicate parent ID\n");
-				return -1;
+				exit(-1);
 			}
 			t.tcm_parent = TC_H_ROOT;
 		} else if (strcmp(*argv, "parent") == 0) {
@@ -264,33 +296,38 @@ int tc_class_list(int argc, char **argv)
 			usage();
 		} else {
 			fprintf(stderr, "What is \"%s\"? Try \"tc class help\".\n", *argv);
-			return -1;
+			exit(-1);
 		}
 
 		argc--; argv++;
 	}
 
- 	ll_init_map(&rth);
+	if (rtnl_open(&rth, 0) < 0) {
+		fprintf(stderr, "Cannot open rtnetlink\n");
+		exit(1);
+	}
+
+	ll_init_map(&rth);
 
 	if (d[0]) {
 		if ((t.tcm_ifindex = ll_name_to_index(d)) == 0) {
 			fprintf(stderr, "Cannot find device \"%s\"\n", d);
-			return 1;
+			exit(1);
 		}
 		filter_ifindex = t.tcm_ifindex;
 	}
 
- 	if (rtnl_dump_request(&rth, RTM_GETTCLASS, &t, sizeof(t)) < 0) {
+	if (rtnl_dump_request(&rth, RTM_GETTCLASS, &t, sizeof(t)) < 0) {
 		perror("Cannot send dump request");
-		return 1;
+		exit(1);
 	}
 
- 	if (rtnl_dump_filter(&rth, print_class, stdout, NULL, NULL) < 0) {
+	if (rtnl_dump_filter(&rth, print_class, stdout, NULL, NULL) < 0) {
 		fprintf(stderr, "Dump terminated\n");
-		return 1;
+		exit(1);
 	}
 
-	return 0;
+	exit(0);
 }
 
 int do_class(int argc, char **argv)

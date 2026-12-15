@@ -1,4 +1,4 @@
-PSFILES=ip-cref.ps ip-tunnels.ps api-ip6-flowlabels.ps ss.ps nstat.ps arpd.ps rtstat.ps
+PSFILES=ip-cref.ps ip-tunnels.ps api-ip6-flowlabels.ps
 # tc-cref.ps
 # api-rtnl.tex api-pmtudisc.tex api-news.tex
 # iki-netdev.ps iki-neighdst.ps
@@ -6,14 +6,9 @@ PSFILES=ip-cref.ps ip-tunnels.ps api-ip6-flowlabels.ps ss.ps nstat.ps arpd.ps rt
 
 LATEX=latex
 DVIPS=dvips
-SGML2DVI=sgml2latex --output=dvi
-SGML2HTML=sgml2html -s 0
 LPR=lpr -Zsduplex
 SHELL=bash
-PAGESIZE=a4
-PAGESPERPAGE=2
 
-HTMLFILES=$(subst .sgml,.html,$(shell echo *.sgml))
 DVIFILES=$(subst .ps,.dvi,$(PSFILES))
 
 
@@ -21,15 +16,10 @@ all: pstwocol
 
 pstwocol: $(PSFILES)
 
-html: $(HTMLFILES)
-
 dvi: $(DVIFILES)
 
 print: $(PSFILES)
 	$(LPR) $(PSFILES)
-
-%.dvi: %.sgml
-	$(SGML2DVI) $<
 
 %.dvi: %.tex
 	@set -e; pass=2; echo "Running LaTeX $<"; \
@@ -42,14 +32,9 @@ print: $(PSFILES)
 	done
 
 %.ps: %.dvi
-	$(DVIPS) $< -o $@
-
-%.html: %.sgml
-	$(SGML2HTML) $<
-
-install:
-	install -m 0644 $(shell echo *.tex) $(DESTDIR)$(DOCDIR)
-	install -m 0644 $(shell echo *.sgml) $(DESTDIR)$(DOCDIR)
+	$(DVIPS) $< -o $@.tmp
+	./do-psnup $@.tmp $@
+	rm -f $@.tmp
 
 clean:
-	rm -f *.aux *.log *.toc $(PSFILES) $(DVIFILES) *.html
+	rm -f *.aux *.log *.toc $(PSFILES) $(DVIFILES)

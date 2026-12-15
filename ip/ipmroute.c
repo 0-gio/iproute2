@@ -17,14 +17,13 @@
 #include <fcntl.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
-#include <netinet/in.h>
-#include <arpa/inet.h>
-#include <string.h>
-
 #include <linux/netdevice.h>
 #include <linux/if.h>
 #include <linux/if_arp.h>
 #include <linux/sockios.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <string.h>
 
 #include "utils.h"
 
@@ -42,7 +41,7 @@ static void usage(void)
 	exit(-1);
 }
 
-static char *viftable[32];
+char *viftable[32];
 
 struct rtfilter
 {
@@ -50,7 +49,7 @@ struct rtfilter
 	inet_prefix msrc;
 } filter;
 
-static void read_viftable(void)
+void read_viftable(void)
 {
 	char buf[256];
 	FILE *fp = fopen("/proc/net/ip_mr_vif", "r");
@@ -75,7 +74,7 @@ static void read_viftable(void)
 	fclose(fp);
 }
 
-static void read_mroute_list(FILE *ofp)
+void read_mroute_list(FILE *ofp)
 {
 	char buf[256];
 	FILE *fp = fopen("/proc/net/ip_mr_cache", "r");
@@ -109,9 +108,9 @@ static void read_mroute_list(FILE *ofp)
 		if (filter.msrc.family && inet_addr_match(&msrc, &filter.msrc, filter.msrc.bitlen))
 			continue;
 
-		snprintf(obuf, sizeof(obuf), "(%s, %s)", 
-			 format_host(AF_INET, 4, &msrc.data[0], sbuf, sizeof(sbuf)),
-			 format_host(AF_INET, 4, &maddr.data[0], mbuf, sizeof(mbuf)));
+		format_host(AF_INET, 4, &msrc.data[0], sbuf, sizeof(sbuf));
+		format_host(AF_INET, 4, &maddr.data[0], mbuf, sizeof(mbuf));
+		snprintf(obuf, sizeof(obuf), "(%s, %s)", sbuf, mbuf);
 
 		fprintf(ofp, "%-32s Iif: ", obuf);
 
@@ -163,7 +162,7 @@ static int mroute_list(int argc, char **argv)
 	while (argc > 0) {
 		if (strcmp(*argv, "iif") == 0) {
 			NEXT_ARG();
-			strncpy(filter_dev, *argv, sizeof(filter_dev)-1);
+			strcpy(filter_dev, *argv);
 		} else if (matches(*argv, "from") == 0) {
 			NEXT_ARG();
 			get_prefix(&filter.msrc, *argv, AF_INET);

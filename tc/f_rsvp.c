@@ -85,7 +85,6 @@ int get_addr_and_pi(int *argc_p, char ***argv_p, inet_prefix * addr,
 		pi->offset = 4;
 		if (pinfo->protocol == 0)
 			pinfo->protocol = IPPROTO_AH;
-		argc--; argv++;
 	} else if (strcmp(*argv, "spi/esp") == 0 ||
 		   strcmp(*argv, "gpi/esp") == 0) {
 		__u32 gpi;
@@ -97,7 +96,6 @@ int get_addr_and_pi(int *argc_p, char ***argv_p, inet_prefix * addr,
 		pi->offset = 0;
 		if (pinfo->protocol == 0)
 			pinfo->protocol = IPPROTO_ESP;
-		argc--; argv++;
 	} else if (strcmp(*argv, "flowlabel") == 0) {
 		__u32 flabel;
 		NEXT_ARG();
@@ -108,7 +106,6 @@ int get_addr_and_pi(int *argc_p, char ***argv_p, inet_prefix * addr,
 		pi->mask = htonl(0x000FFFFF);
 		pi->key = htonl(flabel) & pi->mask;
 		pi->offset = -40;
-		argc--; argv++;
 	} else if (strcmp(*argv, "u32") == 0 ||
 		   strcmp(*argv, "u16") == 0 ||
 		   strcmp(*argv, "u8") == 0) {
@@ -189,7 +186,7 @@ static int rsvp_parse_opt(struct filter_util *qu, char *handle, int argc, char *
 	if (argc == 0)
 		return 0;
 
-	tail = NLMSG_TAIL(n);
+	tail = (struct rtattr*)(((void*)n)+NLMSG_ALIGN(n->nlmsg_len));
 	addattr_l(n, 4096, TCA_OPTIONS, NULL, 0);
 
 	while (argc > 0) {
@@ -282,7 +279,7 @@ static int rsvp_parse_opt(struct filter_util *qu, char *handle, int argc, char *
 
 	if (pinfo_ok)
 		addattr_l(n, 4096, TCA_RSVP_PINFO, &pinfo, sizeof(pinfo));
-	tail->rta_len = (void *) NLMSG_TAIL(n) - (void *) tail;
+	tail->rta_len = (((void*)n)+n->nlmsg_len) - (void*)tail;
 	return 0;
 }
 
@@ -322,7 +319,9 @@ static int rsvp_print_opt(struct filter_util *qu, FILE *f, struct rtattr *opt, _
 	if (opt == NULL)
 		return 0;
 
-	parse_rtattr_nested(tb, TCA_RSVP_MAX, opt);
+	memset(tb, 0, sizeof(tb));
+	if (opt)
+		parse_rtattr(tb, TCA_RSVP_MAX, RTA_DATA(opt), RTA_PAYLOAD(opt));
 
 	if (handle)
 		fprintf(f, "fh 0x%08x ", handle);
@@ -391,14 +390,16 @@ static int rsvp_print_opt(struct filter_util *qu, FILE *f, struct rtattr *opt, _
 	return 0;
 }
 
-struct filter_util rsvp_filter_util = {
-	.id = "rsvp",
-	.parse_fopt = rsvp_parse_opt,
-	.print_fopt = rsvp_print_opt,
+struct filter_util rsvp_util = {
+	NULL,
+	"rsvp",
+	rsvp_parse_opt,
+	rsvp_print_opt,
 };
 
-struct filter_util rsvp6_filter_util = {
-	.id = "rsvp6",
-	.parse_fopt = rsvp_parse_opt,
-	.print_fopt = rsvp_print_opt,
+struct filter_util rsvp6_util = {
+	NULL,
+	"rsvp6",
+	rsvp_parse_opt,
+	rsvp_print_opt,
 };
