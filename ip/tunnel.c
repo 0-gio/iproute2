@@ -26,7 +26,6 @@
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
-#include <errno.h>
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <sys/ioctl.h>
@@ -63,6 +62,58 @@ const char *tnl_strproto(__u8 proto)
 	return buf;
 }
 
+int tnl_ioctl_get_ifindex(const char *dev)
+{
+	struct ifreq ifr;
+	int fd;
+	int err;
+
+	strncpy(ifr.ifr_name, dev, IFNAMSIZ);
+	fd = socket(preferred_family, SOCK_DGRAM, 0);
+	err = ioctl(fd, SIOCGIFINDEX, &ifr);
+	if (err) {
+		perror("ioctl");
+		return 0;
+	}
+	close(fd);
+	return ifr.ifr_ifindex;
+}
+
+int tnl_ioctl_get_iftype(const char *dev)
+{
+	struct ifreq ifr;
+	int fd;
+	int err;
+
+	strncpy(ifr.ifr_name, dev, IFNAMSIZ);
+	fd = socket(preferred_family, SOCK_DGRAM, 0);
+	err = ioctl(fd, SIOCGIFHWADDR, &ifr);
+	if (err) {
+		perror("ioctl");
+		return -1;
+	}
+	close(fd);
+	return ifr.ifr_addr.sa_family;
+}
+
+
+char * tnl_ioctl_get_ifname(int idx)
+{
+	static struct ifreq ifr;
+	int fd;
+	int err;
+
+	ifr.ifr_ifindex = idx;
+	fd = socket(preferred_family, SOCK_DGRAM, 0);
+	err = ioctl(fd, SIOCGIFNAME, &ifr);
+	if (err) {
+		perror("ioctl");
+		return NULL;
+	}
+	close(fd);
+	return ifr.ifr_name;
+}
+
 int tnl_get_ioctl(const char *basedev, void *p)
 {
 	struct ifreq ifr;
@@ -74,9 +125,7 @@ int tnl_get_ioctl(const char *basedev, void *p)
 	fd = socket(preferred_family, SOCK_DGRAM, 0);
 	err = ioctl(fd, SIOCGETTUNNEL, &ifr);
 	if (err)
-		fprintf(stderr, "get tunnel %s failed: %s\n", basedev, 
-			strerror(errno));
-
+		perror("ioctl");
 	close(fd);
 	return err;
 }
@@ -95,8 +144,7 @@ int tnl_add_ioctl(int cmd, const char *basedev, const char *name, void *p)
 	fd = socket(preferred_family, SOCK_DGRAM, 0);
 	err = ioctl(fd, cmd, &ifr);
 	if (err)
-		fprintf(stderr, "add tunnel %s failed: %s\n", ifr.ifr_name,
-			strerror(errno));
+		perror("ioctl");
 	close(fd);
 	return err;
 }
@@ -111,46 +159,11 @@ int tnl_del_ioctl(const char *basedev, const char *name, void *p)
 		strncpy(ifr.ifr_name, name, IFNAMSIZ);
 	else
 		strncpy(ifr.ifr_name, basedev, IFNAMSIZ);
-
 	ifr.ifr_ifru.ifru_data = p;
 	fd = socket(preferred_family, SOCK_DGRAM, 0);
 	err = ioctl(fd, SIOCDELTUNNEL, &ifr);
 	if (err)
-		fprintf(stderr, "delete tunnel %s failed: %s\n",
-			ifr.ifr_name, strerror(errno));
+		perror("ioctl");
 	close(fd);
 	return err;
-}
-
-static int tnl_gen_ioctl(int cmd, const char *name, 
-			 void *p, int skiperr)
-{
-	struct ifreq ifr;
-	int fd;
-	int err;
-
-	strncpy(ifr.ifr_name, name, IFNAMSIZ);
-	ifr.ifr_ifru.ifru_data = p;
-	fd = socket(preferred_family, SOCK_DGRAM, 0);
-	err = ioctl(fd, cmd, &ifr);
-	if (err && errno != skiperr)
-		fprintf(stderr, "%s: ioctl %x failed: %s\n", name,
-			cmd, strerror(errno));
-	close(fd);
-	return err;
-}
-
-int tnl_prl_ioctl(int cmd, const char *name, void *p)
-{
-	return tnl_gen_ioctl(cmd, name, p, -1);
-}
-
-int tnl_6rd_ioctl(int cmd, const char *name, void *p)
-{
-	return tnl_gen_ioctl(cmd, name, p, -1);
-}
-
-int tnl_ioctl_get_6rd(const char *name, void *p)
-{
-	return tnl_gen_ioctl(SIOCGET6RD, name, p, EINVAL);
 }
