@@ -1,0 +1,16 @@
+/Config
+ip/*.a
+ip/*.i
+ip/ip
+ip/rtmon
+ip/*.o
+ip/*.s
+lib/*.a
+lib/*.i
+lib/*.o
+lib/*.s
+tc/*.a
+tc/*.i
+tc/*.o
+tc/*.s
+tc/tc

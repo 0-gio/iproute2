@@ -1,0 +1,76 @@
+#! /bin/bash
+# This is not an autconf generated configure
+#
+
+SHAREDLIBS=$(pwd)/../../sharedlibs
+KERNELINC="$FRITZ_BOX_CPPFLAGS"
+
+echo -n > Config
+: ${PKG_CONFIG:=pkg-config}
+: ${AR=ar}
+: ${CC=gcc}
+: ${INSTALL=install}
+: ${INSTALL_S=install -s}
+echo "PKG_CONFIG:=${PKG_CONFIG}" >> Config
+echo "AR:=${AR}" >> Config
+echo "CC:=${CC}" >> Config
+echo "INSTALL:=${INSTALL}" >> Config
+echo "INSTALL_STRIP:=${INSTALL_STRIP}" >> Config
+echo 'INSTALL_S=$(if $(findstring install-strip,$(MAKECMDGOALS)),$(INSTALL_STRIP),$(INSTALL))' >> Config
+echo ""
+
+# Use race-free PID for the temporary file(s)
+if [ -d "$TMPDIR" ]; then
+  CCTEMP=$TMPDIR/cctest-$$
+else
+  CCTEMP=/tmp/cctest-$$
+fi
+
+echo "# Makfile based on" $KERNELINC >> Config
+
+cat > $CCTEMP.c <<EOF
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <linux/if_bridge.h>
+int main() {
+#if defined(MDBA_MAX)
+    return 0;
+#else
+    #error no kernel support for bridge utility
+#endif
+}
+EOF
+$CC $KERNELINC -o $CCTEMP $CCTEMP.c > /dev/null
+
+if [ $? -eq 0 ]
+then
+    echo "# kernel supports multicast snooping and database, therefore" >> Config
+    echo "BRIDGE=bridge" >> Config
+else
+    echo "# kernel does not support multicast snooping and database, therefore"  >> Config
+    echo "BRIDGE=" >> Config
+fi
+rm -f $CCTEMP $CCTEMP.c
+
+cat > $CCTEMP.c <<EOF
+#include <asm/types.h>
+#include <linux/pkt_sched.h>
+int main() {
+#if defined(TCA_LLQ_MAX)
+    return 0;
+#else
+    #error no kernel support for llq
+#endif
+}
+EOF
+$CC $KERNELINC -o $CCTEMP $CCTEMP.c > /dev/null
+
+if [ $? -eq 0 ]
+then
+    echo "# kernel supports low latency queue discipline, therefore" >> Config
+    echo "AVM_LLQ=yes" >> Config
+else
+    echo "# kernel does not support low latency queue discipline, therefore"  >> Config
+    echo "AVM_LLQ=no" >> Config
+fi
+rm -f $CCTEMP $CCTEMP.c
