@@ -1,0 +1,142 @@
+# SPDX-License-Identifier: GPL-2.0
+# Top level Makefile for iproute2
+
+ifeq ("$(origin V)", "command line")
+VERBOSE = $(V)
+endif
+ifndef VERBOSE
+VERBOSE = 0
+endif
+
+ifeq ($(VERBOSE),0)
+MAKEFLAGS += --no-print-directory
+endif
+
+PREFIX?=/usr
+LIBDIR?=$(PREFIX)/lib
+SBINDIR?=/sbin
+CONFDIR?=/etc/iproute2
+NETNS_RUN_DIR?=/var/run/netns
+NETNS_ETC_DIR?=/etc/netns
+DATADIR?=$(PREFIX)/share
+HDRDIR?=$(PREFIX)/include/iproute2
+DOCDIR?=$(DATADIR)/doc/iproute2
+MANDIR?=$(DATADIR)/man
+ARPDDIR?=/var/lib/arpd
+# AVM: prefix path with = to mean "$SYSROOT/usr/include"
+KERNEL_INCLUDE==/usr/include
+BASH_COMPDIR?=$(DATADIR)/bash-completion/completions
+
+# Path to db_185.h include
+DBM_INCLUDE:=$(DESTDIR)/usr/include
+
+SHARED_LIBS = y
+
+DEFINES= -DRESOLVE_HOSTNAMES -DLIBDIR=\"$(LIBDIR)\"
+ifneq ($(SHARED_LIBS),y)
+DEFINES+= -DNO_SHARED_LIBS
+endif
+
+DEFINES+=-DCONFDIR=\"$(CONFDIR)\" \
+         -DNETNS_RUN_DIR=\"$(NETNS_RUN_DIR)\" \
+         -DNETNS_ETC_DIR=\"$(NETNS_ETC_DIR)\"
+
+#options for mpls
+ADDLIB+=mpls_ntop.o mpls_pton.o
+
+CC = $(CROSS_COMPILE)gcc
+AR = $(CROSS_COMPILE)ar
+HOSTCC = gcc
+DEFINES += -D_GNU_SOURCE
+# Turn on transparent support for LFS
+DEFINES += -D_FILE_OFFSET_BITS=64 -D_LARGEFILE_SOURCE -D_LARGEFILE64_SOURCE
+CCOPTS = -O2 -pipe
+WFLAGS := -Wall -Wstrict-prototypes  -Wmissing-prototypes
+WFLAGS += -Wmissing-declarations -Wold-style-definition -Wformat=2
+# AVM: a bit too much!
+WFLAGS += -Wno-unused-parameter -Wno-sign-compare
+
+# AVM - add more flags for compiler and linker
+#     - use -idirafter so that kernel headers in sysroot take precedence
+CCOPTS += -idirafter../include -idirafter../include/uapi
+CFLAGS += $(WFLAGS) $(CCOPTS) $(DEFINES)
+YACCFLAGS = -d -t -v
+
+SUBDIRS=lib ip tc bridge #misc netem genl tipc devlink rdma dcb man vdpa
+
+LIBNETLINK=../lib/libutil.a ../lib/libnetlink.a
+LDLIBS += $(LIBNETLINK)
+
+INSTALL=install
+INSTALL_STRIP=install -s --strip-program=$(CROSS_COMPILE)strip
+
+all: config
+	@set -e; \
+	for i in $(SUBDIRS); \
+	do echo; echo $$i; $(MAKE) -C $$i; done
+
+.PHONY: clean clobber distclean check cscope version
+
+help:
+	@echo "Make Targets:"
+	@echo " all                 - build binaries"
+	@echo " clean               - remove products of build"
+	@echo " distclean           - remove configuration and build"
+	@echo " install             - install binaries on local machine"
+	@echo " check               - run tests"
+	@echo " cscope              - build cscope database"
+	@echo " version             - update version"
+	@echo ""
+	@echo "Make Arguments:"
+	@echo " V=[0|1]             - set build verbosity level"
+
+config:
+	@if [ ! -f config.mk -o configure -nt config.mk ]; then \
+		sh configure $(KERNEL_INCLUDE); \
+	fi
+
+# AVM: old Config target is referenced by parent project
+.PHONY: Config
+Config: config
+
+install install-strip: all
+	$(INSTALL) -m 0755 -d $(DESTDIR)$(SBINDIR)
+	$(INSTALL) -m 0755 -d $(DESTDIR)$(CONFDIR)
+	$(INSTALL) -m 0755 -d $(DESTDIR)$(ARPDDIR)
+	$(INSTALL) -m 0755 -d $(DESTDIR)$(HDRDIR)
+	@for i in $(SUBDIRS);  do $(MAKE) -C $$i install; done
+	$(INSTALL) -m 0644 $(shell find etc/iproute2 -maxdepth 1 -type f) $(DESTDIR)$(CONFDIR)
+	$(INSTALL) -m 0755 -d $(DESTDIR)$(BASH_COMPDIR)
+	$(INSTALL) -m 0644 bash-completion/tc $(DESTDIR)$(BASH_COMPDIR)
+	$(INSTALL) -m 0644 bash-completion/devlink $(DESTDIR)$(BASH_COMPDIR)
+	$(INSTALL) -m 0644 include/bpf_elf.h $(DESTDIR)$(HDRDIR)
+
+version:
+	echo "static const char version[] = \""`git describe --tags --long`"\";" \
+		> include/version.h
+
+clean:
+	@for i in $(SUBDIRS) testsuite; \
+	do $(MAKE) -C $$i clean; done
+
+clobber:
+	touch config.mk
+	$(MAKE) clean
+	rm -f config.mk cscope.*
+
+distclean: clobber
+
+check: all
+	$(MAKE) -C testsuite
+	$(MAKE) -C testsuite alltests
+	@if command -v man >/dev/null 2>&1; then \
+		echo "Checking manpages for syntax errors..."; \
+		$(MAKE) -C man check; \
+	else \
+		echo "man not installed, skipping checks for syntax errors."; \
+	fi
+
+cscope:
+	cscope -b -q -R -Iinclude -sip -slib -smisc -snetem -stc
+
+.EXPORT_ALL_VARIABLES:
