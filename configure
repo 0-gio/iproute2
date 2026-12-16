@@ -1,0 +1,48 @@
+#! /bin/bash
+# This is not an autconf generated configure
+#
+
+SHAREDLIBS=$(pwd)/../../sharedlibs
+KERNELINC=$SHAREDLIBS/sys-include
+# Use race-free PID for the temporary file(s)
+if [ -d "$TMPDIR" ]; then
+  BRIDGETMP=$TMPDIR/bridge-$$
+else
+  BRIDGETMP=/tmp/bridge-$$
+fi
+
+echo "# Makfile based on" $KERNELINC > config.mk
+
+if [ $HOSTNAME = "lara" ]; then
+  echo "# HOSTNAME is lara, therefore" >> config.mk
+  echo "IP=ip" >> config.mk
+else
+  echo "# HOSTNAME is not lara, therefore" >> config.mk
+  echo "IP=" >> config.mk
+fi
+
+cat > $BRIDGETMP.c <<EOF
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <linux/if_bridge.h>
+int main() {
+#if defined(MDBA_MAX)
+    return 0;
+#else
+    #error no kernel support for bridge utility
+#endif
+}
+EOF
+gcc -I$KERNELINC -o $BRIDGETMP $BRIDGETMP.c > /dev/null
+if [ $? -eq 0 ]
+then
+    echo "# kernel supports multicast snooping and database, therefore" >> config.mk
+    echo "BRIDGE=bridge" >> config.mk
+else
+    echo "# kernel does not support multicast snooping and database, therefore"  >> config.mk
+    echo "BRIDGE=" >> config.mk
+fi
+rm -f $BRIDGETMP $BRIDGETMP.c
+
+# Copy Makefile over
+cp Makefile.in Makefile
